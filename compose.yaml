@@ -1,0 +1,20 @@
+services:
+  school:
+    build: .
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - school-data:/data
+    environment:
+      - HUYOU_PUBLIC_ORIGIN
+      - HUYOU_APP_ID
+      - HUYOU_CLIENT_ID
+      - HUYOU_CLIENT_SECRET
+      - HUYOU_MODEL_RECHARGE_URL
+      - HUYOU_BACKGROUND
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: ["ALL"]
+volumes:
+  school-data: {}

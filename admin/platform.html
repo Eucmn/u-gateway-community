@@ -1,0 +1,991 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>超级管理后台</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Ctext%20x%3D%2232%22%20y%3D%2233%22%20text-anchor%3D%22middle%22%20dominant-baseline%3D%22central%22%20font-family%3D%22Arial%2CHelvetica%2Csans-serif%22%20font-size%3D%2254%22%20font-weight%3D%22800%22%20fill%3D%22%23D4AF37%22%3EU%3C%2Ftext%3E%3C%2Fsvg%3E"><style>*{box-sizing:border-box}body{margin:0;background:#f7f7f2;color:#242824;font:14px/1.6 system-ui}button,input,textarea,select{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:10px 16px;background:#ffdc59;color:#292719}button.secondary{background:#f0f1eb}input,textarea,select{padding:11px;border:1px solid #dedfd5;border-radius:9px;background:white;width:100%;margin:5px 0 14px}textarea{min-height:105px}aside{width:230px;position:fixed;inset:0 auto 0 0;background:#fffef9;border-right:1px solid #e8e7dc;padding:27px 18px;display:flex;flex-direction:column}.brand{font-size:24px;font-weight:850;letter-spacing:2px}.mark{display:inline-grid;place-items:center;background:#ffdc59;width:38px;height:38px;border-radius:13px;margin-right:8px}.school{background:#f3f3eb;padding:13px;border-radius:12px;margin:25px 0 18px;font-size:12px}.nav button{display:block;background:none;width:100%;text-align:left;color:#6b7167;margin:5px 0;padding:12px 16px}.nav button.active{background:#ffe687;color:#26291f;font-weight:650}.support{margin-top:auto;color:#92978d;font-size:12px}main{margin-left:230px;padding:28px 42px;max-width:1600px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid #e3e5db;padding-bottom:20px}.badge{font-size:12px;background:#edf4e6;color:#527446;padding:5px 10px;border-radius:20px}.demo{font-size:12px;color:#8c7138;background:#fff1c6;padding:9px 14px;border-radius:8px;margin:18px 0}h1{font-size:29px;letter-spacing:-1px;margin:24px 0 4px}h2{font-size:17px;margin:0 0 15px}p.sub{color:#808578;margin:14px 0 24px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}.card{background:white;border:1px solid #e7e9df;border-radius:17px;padding:23px}.stat strong{display:block;font-size:32px;margin:9px 0}.muted{color:#8a9183;font-size:12px}.grid{display:grid;grid-template-columns:1.5fr 1fr;gap:20px}.row{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:14px 0;border-bottom:1px solid #f0f1ea}.avatar{width:43px;height:43px;border-radius:14px;display:grid;place-items:center;font-size:22px;background:#f9eeb5}.person{display:flex;gap:13px;align-items:center}.tag{background:#f4f4ec;padding:3px 9px;border-radius:5px;font-size:12px;color:#737a68;margin-right:5px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:15px 12px;border-bottom:1px solid #eceee5}th{font-size:12px;color:#8a9183;font-weight:500}.water{position:fixed;inset:0;pointer-events:none;z-index:10;opacity:.025;display:grid;grid-template-columns:repeat(3,1fr);align-items:center;transform:rotate(-18deg);font-size:21px}.toast{position:fixed;bottom:30px;left:50%;background:#272d25;color:white;padding:12px 23px;border-radius:10px;z-index:30}dialog{border:1px solid #e1e4d5;border-radius:20px;padding:28px;width:520px;max-width:95vw}dialog::backdrop{background:#19221766}.actions{display:flex;justify-content:flex-end;gap:10px}.notice-row{padding:10px 0;border-bottom:1px solid #eef0e6}.notice-row:last-child{border-bottom:0}.notice-row b{font-size:14px;margin-right:8px}.notice-row time{font-size:12px;color:#93998b;margin-left:8px}.notice-row p{margin:6px 0 0;white-space:pre-wrap;line-height:1.6;color:#5f6757}.night .notice-row{border-color:#39413e}.night .notice-row p{color:#a9b1a2}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:17px}.switch{width:36px;height:21px;background:#c9cebf;border-radius:20px;position:relative;cursor:pointer}.switch.on{background:#eed15c}.switch:after{content:'';position:absolute;width:15px;height:15px;border-radius:50%;background:white;top:3px;left:3px}.switch.on:after{left:18px}@media(max-width:950px){aside{width:180px}main{margin-left:180px;padding:22px}.grid,.cards{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}@media(max-width:600px){aside{position:relative;width:auto}.support,.school{display:none}.nav{display:flex;overflow:auto}.nav button{min-width:110px}main{margin:0;padding:16px}.water{display:none}}
+
+/* Grouped capsule navigation and compact workspace, aligned to channel-admin. */
+body{background:#f4f5f1}aside{inset:16px auto 16px 16px;width:218px;padding:16px 10px 12px;border:1px solid #e1e4d9;border-radius:16px;box-shadow:0 2px 8px #27332404;overflow:hidden}.brand{font-size:21px;padding:0 8px}.mark{width:32px;height:32px;border-radius:10px}aside>.muted{padding:2px 9px}.school{margin:14px 0 10px;padding:10px;border:1px solid #e4e5dc;border-radius:12px;background:white;line-height:1.6}.nav{flex:1;min-height:0;overflow-y:auto;padding:0 2px 8px}.nav-group{margin-top:12px}.nav-group:first-child{margin-top:0}.nav-label{font-size:11px;letter-spacing:.6px;color:#93998b;padding:0 11px 5px}.nav button{height:35px;padding:0 12px;display:flex;align-items:center;gap:10px;border-radius:11px;margin:2px 0;font-size:13.5px;color:#555e4e}.nav button:hover{background:#f3f4eb}.nav button.active{background:#ffdf65;color:#36331b;box-shadow:inset 0 0 0 1px #efd15c}.nav-dot{width:6px;height:6px;border:1px solid #a7ad9f;border-radius:3px}.nav button.active .nav-dot{background:#665c23;border-color:#665c23}.support{flex-shrink:0;margin:8px 6px 0;padding:10px 4px 0;border-top:1px solid #e9ebdf;font-size:10px;line-height:1.65}.support hr{display:none}main{margin-left:250px;padding:18px 24px 28px;max-width:none}.top{padding-bottom:12px;min-height:42px}.top button{padding:7px 12px;font-size:12px}.demo{margin:12px 0;padding:6px 11px;font-size:11px;border:1px solid #f0e4ad;background:#fff8dc}h1{font-size:23px;margin:18px 0 2px}h2{font-size:15px;margin-bottom:12px}p.sub{font-size:12px;margin-bottom:18px}.card{border-radius:13px;padding:18px}.row{padding:10px 0}.row:last-child{border-bottom:0}.stats{gap:12px;margin-bottom:16px}.stat strong{font-size:27px;margin:5px 0}.grid{gap:16px;grid-template-columns:minmax(0,1.25fr) minmax(280px,1fr)}.cards{gap:14px}input,textarea,select{padding:8px 10px;margin:4px 0 11px;font-size:13px}button{padding:8px 13px}th,td{padding:11px 10px}section.card[style*="max-width"]{max-width:100%!important}#content>section.card[style*="max-width"]{display:block}#content>section.card[style*="max-width"] input{max-width:620px;display:block}#content>section.card[style*="max-width"] .row{max-width:none}#content>section.card[style*="max-width"] textarea{max-width:850px} .water{opacity:.018}
+@media(max-height:760px) and (min-width:601px){aside{inset:10px auto 10px 12px;padding-top:12px}.nav-group{margin-top:7px}.nav button{height:31px}.nav-label{padding-bottom:3px}.school{margin:10px 0 8px}.support{padding-top:7px}}
+@media(max-width:950px){aside{width:195px}main{margin-left:220px;padding:18px}.grid{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){aside{position:relative;inset:auto;width:auto;margin:10px;max-height:none}.nav{display:block;overflow:visible}.nav-group{display:flex;flex-wrap:wrap;gap:4px}.nav-label{width:100%;padding:5px}.nav button{width:auto;min-width:90px;margin:0}.support{display:block}.school{display:none}main{margin:0;padding:12px}.cards{grid-template-columns:1fr}}
+
+aside .school{margin:0 0 12px;min-height:46px;display:flex;align-items:center;padding:10px 12px;background:#fff;border:1px solid #e0e3d8;border-radius:12px;font-size:13px;font-weight:650;line-height:1.45;flex-shrink:0}
+@media(max-height:760px) and (min-width:601px){aside .school{margin:0 0 10px}}
+@media(max-width:600px){aside .school{display:flex;margin-bottom:10px}}
+
+aside .school{justify-content:center;text-align:center}.nav{overscroll-behavior-y:contain}aside{overscroll-behavior:contain}
+
+.top{border:0;padding-bottom:0;min-height:38px}.top h1{font-size:23px;margin:0;line-height:1.4}.demo{margin:10px 0 18px}#content>.row:first-child{padding-top:0}.identity-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.identity-chip{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;min-height:66px;border-radius:13px;cursor:pointer;transition:border-color .15s,box-shadow .15s,background .15s}.identity-chip:hover{background:#fffdf3;border-color:#e3cd6e;box-shadow:0 2px 8px #473d1008}.identity-chip:focus-visible{outline:2px solid #d5aa19;outline-offset:2px}.identity-chip .person{gap:10px;min-width:0;flex:1}.identity-chip .avatar{width:36px;height:36px;flex:0 0 36px;border-radius:11px}.identity-chip .avatar img{width:36px;height:36px;object-fit:cover;border-radius:11px}.identity-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600}.identity-chip>button{padding:5px 9px;font-size:12px;flex-shrink:0;background:#fff4bd;border-radius:8px}.identity-chip>button:hover{background:#ffdf65}@media(max-width:1100px){.identity-list{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.identity-list{grid-template-columns:1fr}}
+
+aside{overflow:visible}.nav{overflow-y:auto;overflow-x:hidden}.side-title{display:flex;align-items:center;gap:6px;margin-bottom:12px}.side-title .school{margin:0!important;flex:1;min-width:0;text-align:left;justify-content:flex-start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}.theme{background:none!important;border:0;border-radius:50%;width:28px;height:28px;min-width:28px;padding:0;font-size:21px;color:inherit}.support{font-size:11px;white-space:nowrap}.collapse{position:absolute;right:-12px;top:48%;border:1px solid #e0e4d7;background:#fff;width:23px;height:30px;border-radius:12px;padding:0;font-size:21px;z-index:20}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}.check{display:flex;align-items:center;gap:8px;margin:12px 0}.check input{width:16px;height:16px;margin:0}.settings-form{max-width:1000px}.settings-form>h2:not(:first-child){margin-top:24px}.settings-form textarea{min-height:90px}.form-foot{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #e6e9df;margin-top:20px;padding-top:14px}.empty{padding:40px;text-align:center;color:#949a8d}.steps{background:#fff6cf;padding:14px;border-radius:10px}#search{display:flex;gap:10px}#search input{margin:0}.badge{white-space:nowrap}label{display:block}.folded aside{width:58px;padding:12px 8px}.folded main{margin-left:82px}.folded .side-title .school,.folded .nav-label,.folded .support,.folded .nav button span:not(.nav-dot){display:none}.folded .side-title{justify-content:center}.folded .nav button{justify-content:center;padding:0}.folded .nav-dot{width:9px;height:9px}.folded .nav-group{margin-top:15px}.night{background:#191d20;color:#e4e7e1}.night aside,.night .card,.night dialog{background:#242a2c;color:#e4e7e1;border-color:#39413e}.night .school,.night input,.night select,.night textarea{background:#1d2325;color:#e4e7e1;border-color:#46504b}.night .nav button{color:#c7cdbf}.night .nav button.active{background:#d3b84e;color:#1b2119}.night .demo,.night .steps{background:#373421;color:#d9ca93;border-color:#5a5030}.night .row,.night .top,.night .form-foot{border-color:#3a423d}.night .identity-chip:hover{background:#32382a}.night .collapse{background:#30382f;color:#f1e4ab}.badge-trial{margin-left:6px;background:#fff2cf;color:#7c5a06}.school-card-head b>.badge-trial{margin-left:6px}.promoted{font-size:12px;font-weight:400;color:#8a9183;margin-left:8px}.night .badge{background:#3b4832;color:#c6dbb6}.night .secondary{background:#3a413a;color:#eef0e8}.night .muted,.night .nav-label,.night .support{color:#a0aa9b}.night .water{color:#fff}.night .toast{background:#e4d586;color:#272c20}@media(max-width:700px){.form-grid{grid-template-columns:1fr}.folded aside{width:auto}.folded main{margin-left:0}}
+
+/* Layout corrections: consistent SVG controls and full-width work areas. */
+.theme{display:grid;place-items:center;width:30px;height:30px;min-width:30px;line-height:1;transition:background .15s,color .15s}.theme svg{width:20px;height:20px;display:block}.theme:hover{background:#edeedc!important;color:#8b7120}.night .theme:hover{background:#3d4437!important;color:#ffe27a}.collapse{right:-9px;top:50%;transform:translateY(-50%);width:18px;height:36px;border:0;background:transparent!important;box-shadow:none;display:grid;place-items:center;border-radius:0;color:#7b8473}.collapse svg{width:16px;height:16px;display:block}.collapse:hover{color:#a1831a}.nav-icon{width:18px;height:18px;flex:0 0 18px;display:grid;place-items:center}.nav-icon svg{width:17px;height:17px;display:block}.nav-text{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.folded .nav button .nav-icon{display:grid!important}.folded .nav button .nav-text{display:none!important}.folded .nav button{width:34px;height:34px;border-radius:10px;margin:3px auto}.folded .nav-group{margin-top:10px}.folded .nav-group:not(:first-child){padding-top:8px;border-top:1px solid #e7e9df}.night.folded .nav-group{border-color:#3c453b}.nav{scrollbar-width:thin;scrollbar-color:#cbd0c1 transparent}.nav::-webkit-scrollbar{width:4px}.nav::-webkit-scrollbar-track{background:transparent}.nav::-webkit-scrollbar-thumb{background:#ccd1c3;border-radius:6px}.nav::-webkit-scrollbar-button{display:none;height:0;width:0}.night .nav{scrollbar-color:#515c4c transparent}.night .nav::-webkit-scrollbar-thumb{background:#515c4c}.settings-form{max-width:none;width:100%}.settings-form input,.settings-form textarea{max-width:none!important}.settings-form .form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#search{display:flex;align-items:stretch;gap:10px;flex-wrap:nowrap}#search input{flex:1;min-width:0;margin:0;height:38px}#search button{flex:0 0 auto;white-space:nowrap;height:38px;padding:0 16px;align-self:center}.accounts-page .demo{display:none}.accounts-page .top{margin-bottom:10px}.accounts-page #content>.row{margin:0 0 12px;padding:0;border:0;min-height:42px}.accounts-page #content>.row p{margin:3px 0 0}.accounts-page .identity-list{gap:8px}.accounts-page .identity-chip{min-height:56px;height:56px;padding:8px 12px}.accounts-page .identity-chip .avatar,.accounts-page .identity-chip .avatar img{width:34px;height:34px;flex-basis:34px}.accounts-page main{padding-bottom:14px}.night .nav button.active .nav-icon{color:#292e21}@media(min-width:1101px) and (min-height:650px){.accounts-page main{min-height:100dvh;display:flex;flex-direction:column;padding-top:14px;padding-bottom:16px;box-sizing:border-box}.accounts-page main>.top{flex:0 0 auto;margin-bottom:4px}.accounts-page #content{flex:0 0 auto;display:flex;flex-direction:column}.accounts-page #content>.row{margin-bottom:10px}.accounts-page .identity-list{flex:0 0 auto;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:64px;gap:9px}.accounts-page .identity-chip{height:64px;min-height:0;max-height:64px;padding:8px 14px;border-radius:12px}.accounts-page .identity-chip .avatar,.accounts-page .identity-chip .avatar img{width:38px;height:38px;flex-basis:38px;border-radius:11px}.accounts-page .identity-name{font-size:13.5px}.accounts-page .identity-copy{min-width:0;flex:1}.accounts-page .identity-sub{font-size:11.5px;color:#8b9186;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.accounts-page .identity-chip>button{padding:5px 12px;font-size:12px;border-radius:8px}}
+.knowledge-toolbar{border-bottom:0;padding:0 0 12px;margin:0}.knowledge-toolbar h2{margin:0}
+
+.water{position:fixed;inset:-18%;width:136%;height:136%;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(8,minmax(0,1fr));gap:0;align-items:center;justify-items:center;transform:rotate(-19deg);transform-origin:center;opacity:.025;font-size:13px;letter-spacing:1px;color:#66715b;overflow:hidden;pointer-events:none;user-select:none;z-index:10}.water span{white-space:nowrap;display:block}.night .water{color:#e4e8da;opacity:.035}@media(max-width:900px){.water{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(12,minmax(0,1fr));font-size:10px}}@media(max-width:600px){.water{display:grid;font-size:8px;letter-spacing:0}}
+.board-picks{display:flex;flex-wrap:wrap;gap:8px 20px;margin:8px 0 16px}.board-picks .check{margin:0}.task-note{font-size:12px;color:#7b8173;background:#f4f5ec;padding:12px;border-radius:9px;margin-bottom:16px}dialog{max-height:90vh;overflow:auto;width:650px}.night .task-note{background:#333b2d;color:#c0c8b7}
+.hot-images{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:12px 0}.hot-images a{display:block;aspect-ratio:1;border-radius:9px;overflow:hidden;background:#f0f0e9}.hot-images img{width:100%;height:100%;object-fit:cover}.hot-text{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap}.hot-card{align-self:start}.hot-library{align-items:start}.hot-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.night .water{color:#c9d0c9;opacity:.010}.water{opacity:.019}.log-list{display:grid;gap:12px}.log-entry{padding:18px;border:1px solid var(--line,#e3e6dc);border-radius:14px;min-width:0}.log-head{display:flex;justify-content:space-between;gap:16px;align-items:center}.log-meta{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#858d82;margin:6px 0 12px}.log-body{white-space:pre-wrap;overflow-wrap:anywhere;margin:10px 0}.log-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 20px;margin:12px 0}.log-fields dt{font-size:12px;color:#858d82}.log-fields dd{margin:3px 0;overflow-wrap:anywhere}.status-good{color:#42844e;background:#edf5e7}.status-bad{color:#b64a40;background:#ffede9}.status-wait{color:#9b791d;background:#fff5cf}.setting-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.setting-grid .card{margin:0}.overview-action{cursor:pointer;text-align:left}.switch-label{display:flex;align-items:center;gap:10px}.switch-label input{appearance:none;width:34px;height:20px;background:#cbd1c6;border-radius:20px;position:relative;border:0;margin:0;cursor:pointer;padding:0}.switch-label input:checked{background:#e2bc35}.switch-label input:before{content:'';position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:white;transition:transform .15s}.switch-label input:checked:before{transform:translateX(14px)}.help-dot{display:inline-grid;place-items:center;width:18px;height:18px;border:1px solid #a5ac9f;border-radius:50%;font-size:12px;cursor:help}.plan-chips{display:flex;flex-wrap:wrap;gap:8px;margin:15px 0}.plan-chips span{background:#f0f2e9;border-radius:15px;padding:4px 10px;font-size:12px}.night .plan-chips span{background:#30372f}.knowledge-item{padding:16px 0;border-top:1px solid #e7eadf}.knowledge-tools{display:flex;gap:8px;flex-wrap:wrap}.qr-image{display:block;width:240px;max-width:100%;margin:16px auto}.candidate-source{border-left:3px solid #e2cf71;padding-left:14px;color:#828a7b}.model-back{margin-bottom:14px}.night .log-entry,.night .knowledge-item{border-color:#394137}@media(max-width:800px){.setting-grid,.log-fields{grid-template-columns:1fr}}
+.setting-grid .card{padding:18px 20px;min-height:132px;display:flex;flex-direction:column;justify-content:center;text-align:left}.setting-grid .card b{font-size:16px}.setting-grid .card p{margin:7px 0 0}.setting-grid .card .badge{font-size:17px;padding:2px 0;background:transparent}.setting-grid .card .muted{font-size:13px}.monitor-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;padding:15px 0 8px}.monitor-stats div{display:flex;flex-direction:column;gap:5px}.monitor-stats strong{font-size:29px;line-height:1.2}.monitor-stats span{font-size:13px;color:#858f80}.top form{margin:0}.top form input[type=hidden]{display:none}@media(max-width:750px){.monitor-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.dialog-body{padding:26px;max-height:calc(90dvh - 4px);overflow-y:auto;overflow-x:hidden;border-radius:inherit;scrollbar-width:thin;scrollbar-color:#b8c0b2 transparent}dialog{padding:0;overflow:hidden;border-radius:20px}#actorform textarea[name=persona]{min-height:190px;font-size:14px;line-height:1.75}.dialog-body::-webkit-scrollbar,textarea::-webkit-scrollbar{width:5px;height:5px}.dialog-body::-webkit-scrollbar-thumb,textarea::-webkit-scrollbar-thumb{background:#b8c0b2;border-radius:10px}.dialog-body::-webkit-scrollbar-track,textarea::-webkit-scrollbar-track{background:transparent}.dialog-body::-webkit-scrollbar-button,textarea::-webkit-scrollbar-button{display:none;width:0;height:0}.dialog-body::-webkit-scrollbar-corner,textarea::-webkit-scrollbar-corner{background:transparent}.night .dialog-body{scrollbar-color:#65715f transparent}.night .dialog-body::-webkit-scrollbar-thumb{background:#65715f}textarea{scrollbar-width:thin;scrollbar-color:#b8c0b2 transparent}
+#adminform .block{border:1px solid #e7e9dc;border-radius:14px;padding:13px 16px 2px;margin-bottom:11px}
+#adminform .block>h3{font-size:13.5px;margin:0 0 3px}
+#adminform .block>p.muted{margin:0 0 10px;line-height:1.65}
+#adminform textarea[name=ai_persona]{min-height:168px;font-size:14px;line-height:1.7;margin-bottom:10px}
+#adminform .block>.check{margin:7px 0 10px}
+.rule-row{display:grid;grid-template-columns:1.5fr 1fr 62px;gap:10px;align-items:start;border:1px dashed #dfe2d3;border-radius:12px;padding:11px 12px 3px;margin-bottom:9px;background:#fbfbf6}
+.rule-row label{font-size:12px;color:#6c7466}
+.rule-row textarea{min-height:46px;font-size:13px;margin:4px 0 6px;width:100%}
+.rule-row select{margin:4px 0 0;font-size:13px;width:100%}
+.rule-row .check{margin:3px 0 8px;font-size:12px;color:#6c7466}
+.rule-del{align-self:center;border:1px solid #e4e6da;background:#fff;color:#8a9082;border-radius:9px;padding:7px 0;font-size:12px;cursor:pointer;width:100%}
+.rule-del:hover{color:#b4483c;border-color:#e8c7c2}
+.rule-tools{display:flex;gap:8px;margin:3px 0 14px}
+.rule-tools button{border:1px solid #dfe2d3;background:#fff;color:#5f6757;border-radius:10px;padding:7px 14px;font-size:12.5px;cursor:pointer}
+.rule-tools button:hover{background:#f4f5eb}
+.night #adminform .block{border-color:#39413e}
+.night .rule-row{background:#20262a;border-color:#39413e}
+.night .rule-row label,.night .rule-row .check{color:#9aa494}
+.night .rule-del,.night .rule-tools button{background:#2b3335;color:#c6ccbf;border-color:#46504b}
+#adminform>.actions{position:sticky;bottom:-26px;z-index:2;background:#fff;padding:12px 26px 14px;margin:0 -26px -26px;border-top:1px solid #eceee2}.night #adminform>.actions{background:#242a2c;border-color:#39413e}@media(max-width:700px){.rule-row{grid-template-columns:1fr;gap:2px}.rule-del{width:auto;padding:7px 14px;justify-self:start}}
+.move-table{width:100%;border-collapse:collapse;font-size:13px}.move-table th{text-align:left;font-weight:500;color:#8b9186;font-size:11.5px;padding:8px 10px;border-bottom:1px solid #e9ebdf;white-space:nowrap}.move-table td{padding:9px 10px;border-bottom:1px solid #f0f1e8;vertical-align:middle}.move-line:hover{background:#fffdf3}.move-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:520px}.move-sub{font-size:11.5px;color:#8b9186;margin-top:2px}.move-ops{white-space:nowrap;text-align:right}.move-ops button{padding:5px 11px;font-size:12px;border-radius:8px;margin-left:6px}.move-ops button.secondary{background:#f3f4eb;color:#5f6757}.move-filter{display:flex;align-items:center;gap:8px;font-size:12px;color:#8b9186;margin:0}.move-filter select{width:auto;min-width:132px;margin:0;padding:7px 10px;font-size:12.5px}.move-quote{margin:0 0 10px;padding:10px 12px;background:#fbfbf3;border:1px solid #eceee0;border-radius:10px;font-size:13px;line-height:1.65;color:#5b6353}button.danger{background:#fdecea;color:#b4483c;border:1px solid #f0cdc7}.night .move-table th{border-color:#3a423d;color:#9aa494}.night .move-table td{border-color:#333a36}.night .move-line:hover{background:#2b322c}.night .move-quote{background:#20262a;border-color:#39413e;color:#c7cdbf}.night .move-ops button.secondary{background:#2b3335;color:#c6ccbf}.night button.danger{background:#3a2622;color:#f0b3a8;border-color:#5d3a33}@media(max-width:760px){.move-table th:nth-child(1),.move-table td:nth-child(1){display:none}.move-title{max-width:40vw}}details.move-rules-card>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;font-size:14px}details.move-rules-card>summary::-webkit-details-marker{display:none}details.move-rules-card>summary::after{content:"展开";margin-left:auto;font-size:12px;color:#8b9186}details.move-rules-card[open]>summary::after{content:"收起"}details.move-rules-card>summary .move-count{font-size:12px;color:#8b9186}details.move-rules-card[open]>summary{margin-bottom:10px}.move-table .col-board{width:96px;white-space:nowrap}.move-table .col-ops{width:186px}#outform textarea{min-height:128px;font-size:13px;line-height:1.7}.night details.move-rules-card>summary::after{color:#9aa494}#dialog.wide{width:min(1080px,95vw);max-width:96vw}
+.field-help{font-size:12.5px;line-height:1.8;color:#737a68;background:#f7f8ef;border-left:3px solid #e2cf71;border-radius:0 9px 9px 0;padding:10px 13px;margin:8px 0 12px}
+.field-help b{color:#586052;font-weight:600}
+.night .field-help{background:#2f362f;color:#b9c1b0;border-left-color:#7d6a2e}
+.plib{display:grid;grid-template-columns:280px minmax(0,1fr);gap:20px;align-items:start;margin-top:14px}
+.plib-side{display:flex;flex-direction:column;gap:9px;min-width:0}
+.plib-search{height:36px;margin:0;font-size:13px}
+.plib-list{display:flex;flex-direction:column;gap:7px;max-height:56vh;overflow-y:auto;padding-right:4px;scrollbar-width:thin;scrollbar-color:#b8c0b2 transparent}
+.plib-item{display:block;width:100%;text-align:left;background:#f7f8ef;border:1px solid #e6e9da;border-radius:11px;padding:8px 11px;cursor:pointer;line-height:1.45}
+.plib-item b{display:block;font-size:13px;color:#333c2c;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plib-item small{display:block;font-size:11px;color:#8b9186;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plib-item:hover{border-color:#d8dcc7}
+.plib-item.active{border-color:#d89812;background:#fdf3d8}
+.night .plib-item{background:#2c3330;border-color:#3c443f}
+.night .plib-item b{color:#e2e7dc}
+.night .plib-item.active{background:#3d3724;border-color:#c8992a}
+.plib-main{min-width:0}
+.plib-main h3{margin:0 0 3px;font-size:17px}
+.plib-main h4{margin:0 0 4px;font-size:14px}
+.plib-text{white-space:pre-wrap;line-height:1.85;font-size:13.5px;background:#fafbf3;border:1px solid #eceee2;border-radius:12px;padding:13px 15px;margin:10px 0 12px;max-height:36vh;overflow:auto;scrollbar-width:thin;scrollbar-color:#b8c0b2 transparent}
+.night .plib-text{background:#2c3330;border-color:#3c443f;color:#dfe4d9}
+.plib-acts{display:flex;flex-wrap:wrap;gap:8px}
+.plib-acts button{padding:7px 13px;font-size:12.5px}
+.plib-ai{margin-top:16px;border-top:1px dashed #dfe3d3;padding-top:14px}
+.night .plib-ai{border-top-color:#3f4740}
+.plib-ai textarea{min-height:62px;font-size:13px;margin-top:6px}
+.plib-ai-card{border:1px solid #e6e9da;border-radius:12px;padding:12px 14px;margin-top:10px;background:#fffdf4}
+.night .plib-ai-card{background:#2f3633;border-color:#3f4740}
+.plib-pick-wrap{margin:12px 0 0;border:1px solid #e6e9da;border-radius:12px;padding:12px;background:#fbfcf4}
+.night .plib-pick-wrap{background:#2c3330;border-color:#3f443f}
+.plib-pick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;max-height:30vh;overflow-y:auto;margin:8px 0 10px;padding-right:4px;scrollbar-width:thin}
+.plib-pick label{display:flex;align-items:center;gap:6px;margin:0;padding:0;font-size:12.5px;background:transparent;cursor:pointer;min-width:0}
+.plib-pick input[type=checkbox]{width:15px;height:15px;flex:0 0 15px;margin:0;padding:0;accent-color:#d89812}.plib-pick label span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:860px){.plib{grid-template-columns:1fr}.plib-pick{grid-template-columns:1fr}}
+
+.school-toolbar{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:10px;margin:8px 0 14px}.school-toolbar>button[data-school-create]{margin-left:0}.school-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}@media(max-width:1280px){.school-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:820px){.school-cards{grid-template-columns:1fr}}.school-card{padding:12px!important;display:flex;flex-direction:column;min-height:100%}.school-card-head{display:flex;align-items:center;gap:8px}.school-card-head .badge{margin-left:auto}.school-card-head b{font-size:15px}.school-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 10px}.school-note{display:flex;align-items:center;gap:6px;font-size:12px;color:#7b8472;min-width:0;margin:0}.school-note .meta-label{color:#a8b09d;flex:0 0 auto}.school-note .meta-empty{color:#b9bfae}.school-note .copy-value{max-width:150px}.school-note .copy-value span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.school-dates{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:12px;color:#7b8472}.school-codes{display:flex;flex-direction:column;gap:6px;margin:9px 0 0}.school-codes>div{display:flex;align-items:center;gap:8px;min-width:0}.school-codes dt{flex:0 0 auto;margin:0;font-size:11px;color:#8a927f;display:flex;align-items:center;gap:4px;white-space:nowrap}.school-codes dd{flex:1 1 auto;min-width:0;margin:0;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:4px}.school-codes>div{margin:9px 0}.school-codes dt{font-size:12px;color:#7b8472}.school-codes dd{margin:5px 0 0;font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere;user-select:all}.school-codes .badge{font-size:10px;padding:3px 6px;margin-left:6px}.beta-switch{display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:3px 9px 3px 10px;border-radius:20px;border:1px solid #e2e5d9;background:#f7f8f2;color:#8a927f;cursor:pointer;flex:0 0 auto}.beta-switch .track{width:26px;height:14px;border-radius:7px;background:#d3d7c8;position:relative;transition:background .15s;flex:0 0 auto}.beta-switch .knob{position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#fff;transition:left .15s}.beta-switch.on{background:#e9f1df;border-color:#c3d9a4;color:#4d6b2f}.beta-switch.on .track{background:#6f9a45}.beta-switch.on .knob{left:14px}.night .school-note{color:#9aa295}.night .school-note .meta-label{color:#7d867a}.night .school-note .meta-empty{color:#6f786c}.night .beta-switch{background:#2b322c;border-color:#3a423a;color:#9aa295}.night .beta-switch .track{background:#4a5348}.night .beta-switch.on{background:#2f3d2a;border-color:#3f5535;color:#a9c48b}.night .beta-switch.on .track{background:#7fae5a}.school-actions{display:flex;gap:6px;margin-top:auto;padding-top:9px}.school-actions button{padding:8px 4px;font-size:12px}.school-actions button{flex:1;min-height:42px;padding:10px 12px;font-size:14px}.card-regen{margin-top:7px;padding:5px 10px;font-size:12px;border-radius:7px}.night .school-note,.night .school-dates,.night .school-codes dt{color:#a0aa9b}
+
+.posting-controls .switch-label{margin:0;display:inline-flex;align-items:center;gap:9px}.posting-limit{max-width:220px;margin-top:16px;font-size:13px}.posting-limit input{display:block;margin:6px 0;width:100%}.posting-options{display:flex;flex-wrap:wrap;gap:24px;margin:18px 0}.posting-option{display:flex;align-items:center;gap:8px}.posting-help{position:relative;display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid #aeb4a5;border-radius:50%;font-size:12px;cursor:help}.posting-tip{display:none;position:absolute;top:26px;left:-100px;width:340px;max-width:75vw;padding:13px 15px;border-radius:12px;background:#fff;color:#30362b;border:1px solid #e2e5da;box-shadow:0 5px 22px #0002;font-size:12px;line-height:1.9;font-weight:400;z-index:60}.posting-help:hover .posting-tip,.posting-help:focus .posting-tip,.posting-help:focus-within .posting-tip{display:block}.night .posting-tip{background:#303638;color:#e4e7e1;border-color:#46504b}
+
+.demo{display:none!important}.posting-controls{display:grid;grid-template-columns:minmax(180px,1fr) minmax(180px,260px) minmax(220px,1fr);align-items:center;gap:10px 28px}.posting-controls>.posting-options{margin:0}.posting-controls>.posting-limit{margin:0;max-width:none}.posting-controls>.muted{margin:0;font-size:12px}.anon-health{display:flex;flex-wrap:wrap;gap:8px}.anon-health span{padding:6px 10px;background:#f0f2e9;border-radius:20px;font-size:12px}.night .anon-health span{background:#354035}.cards>.empty{grid-column:1/-1;padding:22px}.records-card{padding:0!important;overflow:hidden}.records-heading{display:flex;justify-content:space-between;align-items:center;padding:14px 16px}.records-heading span{font-size:12px;color:#88917e}.records-scroll{overflow-x:auto}.records-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px}.records-table th,.records-table td{padding:10px 14px;text-align:left;vertical-align:middle}.records-table th{font-weight:500;color:#7b8472;background:#f7f8f3;border:0}.records-table tbody tr{cursor:pointer}.records-table tbody tr:hover{background:#fff9de}.records-table td{border-bottom:1px solid #f1f2ed;height:44px}.records-table tr:last-child td{border-bottom:0}.record-snippet{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.records-table .badge{font-size:11px;padding:4px 8px}.record-detail .log-entry{margin:0;padding:0;border:0}.record-detail .log-head{gap:20px}.record-detail .actions{border:0}.night .records-table th{background:#2a3031;color:#acb4a6}.night .records-table tbody tr:hover{background:#343a30}.night .records-table td{border-color:#343b36}@media(max-width:1000px){.posting-controls{grid-template-columns:1fr 1fr}.records-table{min-width:760px}}@media(max-width:650px){.posting-controls{grid-template-columns:1fr}}
+.posting-controls:has(#anonymous-enabled)>.anon-health{grid-column:3;grid-row:1}.posting-controls:has(#anonymous-enabled)>.posting-limit{grid-column:2;grid-row:1}.posting-controls:has(#anonymous-enabled)>.muted{grid-column:1/-1}.records-table td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media(max-width:650px){.posting-controls:has(#anonymous-enabled)>.anon-health,.posting-controls:has(#anonymous-enabled)>.posting-limit{grid-column:auto;grid-row:auto}}
+.material-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.material-row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid #edf0e6}.material-row:last-child{border:0}.material-image,.material-placeholder{width:76px;height:76px;flex:0 0 76px;overflow:hidden;border-radius:10px}.material-image img{width:100%;height:100%;object-fit:cover}.material-placeholder{display:grid;place-items:center;background:#f4f4ed;color:#a4ac99}.material-copy{flex:1;min-width:0}.material-copy p{margin:8px 0 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;font-size:13px;line-height:1.6}.material-copy .muted{margin-left:10px;font-size:11px}.material-row>a:last-child{flex:0 0 auto;font-size:12px}.night .material-row{border-color:#39413b}
+.copy-value{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:3px 5px;margin-left:-5px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;text-align:left;overflow-wrap:anywhere;cursor:pointer}.copy-value:hover,.copy-value:focus-visible{background:#f2f3ec}.copy-value svg{width:13px;height:13px;flex-shrink:0;opacity:.55}.night .copy-value:hover,.night .copy-value:focus-visible{background:#343a33}.school-provision{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}.school-provision button{font-size:12px;padding:7px 10px}.school-provision button:disabled{opacity:.5;cursor:not-allowed}.school-toolbar-note{margin-right:auto;font-size:13px;color:#7b8472;align-self:center}
+.school-cards{grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:18px}
+.school-card{max-width:none;padding:20px!important;border-radius:18px;min-height:0;box-shadow:0 3px 16px #252b1605}
+.school-card-head{gap:14px}.school-card-head b{font-size:17px;line-height:1.5}.school-card-head>.badge{flex-shrink:0}
+.school-dates{display:flex;flex-wrap:wrap;gap:8px 20px;background:#f7f8f3;padding:10px 12px;border-radius:10px;font-size:13px;color:#59604f}
+.school-dates small{font-size:12px;color:#89917e}
+.school-provision{display:flex;justify-content:space-between;align-items:center;margin:14px 0 0;font-size:12px;color:#8a927f}
+.school-provision b{font-size:12px;font-weight:500;color:#59604f;background:#f0f2e9;border-radius:6px;padding:3px 8px}
+.school-codes{display:grid;gap:15px;margin:18px 0 22px}.school-codes>div{margin:0;min-width:0}.school-codes dt{display:flex;align-items:center;font-size:12px;line-height:20px}.school-codes dd{font-size:13px;line-height:1.6;margin-top:3px;color:#30372b}.school-codes .badge{margin-left:8px}
+.school-codes .copy-value{padding:4px 5px;gap:8px;max-width:100%}.copy-value span{overflow-wrap:anywhere;min-width:0}
+.school-actions{display:flex;flex-wrap:wrap;gap:8px;padding-top:0;margin-top:auto}.school-actions button{flex:1 1 0;min-width:0;min-height:38px;padding:8px 4px;font-size:13px;border-radius:9px;white-space:nowrap}
+.school-dates .exp-soon{color:#c0392b;font-weight:600;font-size:14px}.night .school-dates .exp-soon{color:#ff9a86}.school-init{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12px;color:#8a927f;flex-wrap:wrap}.school-card-head .ver{font-size:11px;color:#8a927f;background:#f0f2e9;border-radius:6px;padding:2px 7px;margin-left:8px;font-weight:500;white-space:nowrap;vertical-align:1px;display:inline-block}.night .school-card-head .ver{background:#343c35;color:#c0c7b9}.school-card-head .merged{font-size:11px;border-radius:6px;padding:2px 7px;margin-left:6px;font-weight:500;white-space:nowrap;vertical-align:1px;display:inline-block;background:#eef0e0;color:#6f7d4e;max-width:100%;overflow:hidden;text-overflow:ellipsis}.night .school-card-head .merged{background:#3a4233;color:#c2cfa6}.school-card-head .online{font-size:11px;border-radius:6px;padding:2px 7px;margin-left:6px;font-weight:500;white-space:nowrap;vertical-align:1px;display:inline-block}.school-card-head .online.on{background:#e6efdc;color:#4d6b2f}.school-card-head .online.off{background:#fdecea;color:#b4483c}.school-card-head .online.unknown{background:#f0f2e9;color:#8a927f}.night .school-card-head .online.on{background:#2f3d2a;color:#a9c48b}.night .school-card-head .online.off{background:#3a2622;color:#f0b3a8}.night .school-card-head .online.unknown{background:#343c35;color:#c0c7b9}.school-card.own{background:#f5eefb;border-color:#e4d3f6}.school-card.own .school-dates{background:#ece0f7;color:#5b4a6b}.night .school-card.own{background:#2c2438;border-color:#4b3c60}.night .school-card.own .school-dates{background:#3a2f4a;color:#c9bcd9}.school-init .step{padding:2px 7px;border-radius:6px;background:#f0f2e9;color:#8a927f}.school-init .step.done{background:#e6efdc;color:#4d6b2f}.school-init .step.wait{background:#f7ecd8;color:#8a6220}.night .school-init{color:#9aa295}.night .school-init .step{background:#343c35;color:#9aa295}.night .school-init .step.done{background:#2f3d2a;color:#a9c48b}.night .school-init .step.wait{background:#3d3627;color:#d3b276}.night .school-dates{background:#292f2e;color:#c0c7b9}.night .school-provision b{background:#343c35;color:#c0c7b9}.night .school-codes dd{color:#e3e7de}
+@media(max-width:500px){.school-card{padding:16px!important}.school-actions{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Fixed three-column desktop layout; a lone school never stretches. */
+.school-cards{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.school-card{min-width:0;padding:16px!important}
+.school-card-head b{font-size:15px}
+.school-actions{gap:6px}.school-actions button{font-size:12px;padding:8px 3px}
+@media(max-width:1200px){.school-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:800px){.school-cards{grid-template-columns:minmax(0,1fr)}}
+
+.admin-log-row{border:1px solid #e9ece2;border-radius:10px;margin:8px 0;background:transparent;overflow:hidden}
+.admin-log-row summary{display:grid;grid-template-columns:minmax(120px,1fr) minmax(160px,2fr) 170px auto 16px;gap:14px;align-items:center;padding:12px 14px;min-height:48px;cursor:pointer;list-style:none;font-size:13px}
+.admin-log-row summary::-webkit-details-marker{display:none}.admin-log-row summary:hover{background:#faf8ec}.admin-log-row summary b{font-size:13px}.admin-log-school{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.admin-log-row time{color:#87917e;font-size:12px}.admin-log-chevron{transition:transform .15s}.admin-log-row[open] .admin-log-chevron{transform:rotate(180deg)}
+.admin-log-detail{padding:0 14px 14px}.admin-log-detail .log-entry{border:0;margin:0;padding:12px 0 0;min-height:0}.admin-log-row .badge{font-size:11px;padding:4px 8px}.night .admin-log-row{border-color:#3a423c}.night .admin-log-row summary:hover{background:#303731}
+@media(max-width:900px){.admin-log-row summary{grid-template-columns:1fr auto 16px;gap:6px 12px}.admin-log-school{grid-column:1;grid-row:2}.admin-log-row time{grid-column:1;grid-row:3}.admin-log-row summary>.badge{grid-column:2;grid-row:1/4}.admin-log-chevron{grid-column:3;grid-row:1/4}}
+.arch{margin-top:28px;padding-top:20px;border-top:1px solid #e6e8de}.arch>summary{font-size:14px;color:#7b8472;margin-bottom:16px}.arch .school-card{opacity:.94}.night .arch{border-top-color:#333a33}
+.release-actions{display:inline-flex;gap:8px;align-self:center}.release-chip{align-self:center;font-size:13px;color:#4b5546;background:#f2f4ea;border:1px solid #e2e6d4;border-radius:9px;padding:5px 12px;line-height:1.5}.release-chip b{font-weight:700;color:#2f6b3a}.release-stale{font-style:normal;color:#a2560f}.night .release-chip{background:#2f3733;border-color:#3d453f;color:#c3cabc}.night .release-chip b{color:#8fc79a}
+</style><style>
+.models-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:4px 0 16px;min-height:42px}
+.models-count{color:#7b846e;font-size:13px}
+.models-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:16px}
+.av-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 14px}
+.av-chip{background:#f5f5ee;border:1px solid #e6e8dd;color:#5d6657;font-weight:400;padding:6px 12px;border-radius:999px;font-size:13px;cursor:pointer}
+.av-chip i{font-style:normal;opacity:.5;margin-left:6px;font-size:12px}
+.av-chip.on{background:#ffdf59;border-color:#ffdf59;color:#3a3208}
+.av-grow{flex:1}
+.av-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px;align-items:start}
+.av-cell{margin:0;background:#fff;border:1px solid #eaecdf;border-radius:13px;overflow:hidden}
+.av-cell img{display:block;width:100%;aspect-ratio:1/1;object-fit:cover;background:#fafafa}
+.av-cell figcaption{display:flex;align-items:center;gap:6px;padding:6px 9px;font-size:12px;color:#87917e}
+.av-cell figcaption span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.av-cell figcaption b{font-weight:400;opacity:.65}
+.av-cell figcaption button{background:transparent;border:0;color:#c0563f;font-size:13px;padding:2px 4px;cursor:pointer;line-height:1}
+.av-tip{font-size:13px;color:#5d6657;margin:0 0 12px}
+.av-tip.err{color:#b74d3b}
+.model-tile{min-width:0;background:#fff;border:1px solid #e5e8dd;border-radius:16px;padding:20px;box-sizing:border-box}
+.model-tile-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.model-title{min-width:0;display:flex;flex-direction:column;gap:7px}.model-title>b{font-size:16px;line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-provider{font-size:12px;color:#7a856d}
+.model-assignment-state{white-space:nowrap;flex:none;font-size:12px;line-height:24px;padding:0 9px;color:#89917f;background:#f3f4ed;border-radius:20px}
+.model-assignment-state.has-assignment{background:#eaf3e2;color:#5d8645}
+.model-endpoint{font-size:12px;color:#929987;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:12px 0 16px}
+.model-usage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:18px}
+.model-usage>div{padding:12px 14px;border-radius:10px;background:#f6f7f1;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.model-usage span{font-size:13px;color:#7b846e}.model-usage b{font-size:21px;line-height:1.2;color:#303a29}.model-usage small{font-size:12px;color:#89917e;font-weight:400;margin-left:5px}
+.model-tile-actions{display:flex;gap:10px;align-items:center}.model-tile-actions>button:first-child{flex:1}.model-tile-actions .model-delete{color:#997363;background:transparent;border:1px solid #e8e6df}
+.model-tile-actions .model-delete:hover{background:#fff3ed;color:#a95139}
+.models-empty{grid-column:1/-1;padding:44px 24px;text-align:center;border:1px dashed #dce1ce;border-radius:16px;background:#fcfdf8}
+.models-empty p{font-size:13px;color:#87917c;margin:10px 0 18px}
+.night .model-tile{background:#252d28;border-color:#3b4539}.night .model-usage>div,.night .model-assignment-state{background:#30382c}
+.night .model-usage b{color:#e9efde}.night .model-assignment-state.has-assignment{color:#a5c88d;background:#34452b}
+.night .models-empty{background:#252d28;border-color:#45503c}.night .model-tile-actions .model-delete{border-color:#494c40;color:#c5a18d}
+@media(max-width:1100px){.models-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){.models-grid{grid-template-columns:minmax(0,1fr)}.model-tile{padding:18px}}
+</style><style>
+.di-top{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 16px}
+.di-stat{display:flex;flex-direction:column;align-items:flex-start;gap:12px;min-height:116px;padding:20px 24px;background:#fff;color:#283125;border:1px solid #e6e8de;border-radius:16px;text-align:left}
+.di-stat span{font-size:14px;color:#737e69}.di-stat strong{font-size:30px;line-height:1.1;font-weight:700}
+.di-stat:hover{background:#fafbf5;border-color:#c6ceae}
+.di-middle{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px}
+.di-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}.di-heading .muted{font-size:12px}
+.di-numbers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:24px 0 6px}
+.di-numbers>div{display:flex;flex-direction:column;gap:8px}.di-numbers strong{font-size:30px;line-height:1.1}.di-numbers span{font-size:13px}.di-numbers small{color:#828b79;font-size:12px}
+.di-attention-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:18px}
+.di-state{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f5f6ef;color:#47513e;border-radius:10px;padding:12px;font-size:13px;min-width:0}
+.di-state:hover{background:#edf0e0}.di-state b{font-size:18px}
+.di-apps{display:flex;gap:24px;align-items:center;margin-top:16px}.di-apps button{margin-left:auto}.di-apps span{font-size:13px;color:#737e69}.di-apps strong{color:#303a29;margin-left:6px}
+.di-warning{font-size:13px;color:#a66e24}
+.user-tools{display:flex;gap:12px;align-items:center;margin-bottom:18px}.user-tools b{white-space:nowrap;margin-right:auto}
+.user-tools input{width:min(360px,40%);margin:0}.user-tools select{width:160px;margin:0}
+.users-scroll{overflow-x:auto;scrollbar-width:thin}.users-table{width:100%;table-layout:fixed;border-collapse:collapse}
+.users-table th,.users-table td{padding:12px 10px;text-align:left;vertical-align:middle;overflow-wrap:anywhere}
+.users-table th{font-size:12px;color:#818a77;font-weight:400}.users-table td{font-size:13px}
+.users-table th:nth-child(1){width:15%}.users-table th:nth-child(2){width:18%}.users-table th:nth-child(3){width:24%}.users-table th:nth-child(4){width:11%}.users-table th:nth-child(5){width:11%}.users-table th:nth-child(6){width:11%}.users-table th:nth-child(7){width:10%}
+.users-table th:last-child,.users-table td:last-child{text-align:center}
+.user-name,.user-schools{border:0;background:transparent;color:inherit;padding:0;text-align:left}.user-name:hover,.user-schools:hover{text-decoration:underline;background:transparent}
+.user-name{font-weight:600}.user-hint,.user-school-names{font-size:12px;line-height:1.5;color:#818a77;margin-top:5px}
+.user-school-names{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.users-table tr[hidden],#user-empty[hidden]{display:none!important}
+.school-filter-bar{display:flex;gap:14px;align-items:center;margin:0 0 12px}.school-filter-bar button{margin-left:auto}
+#dialog.user-detail-dialog{width:min(700px,92vw);box-sizing:border-box}.user-detail-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.user-detail-head h2{margin:0}
+.user-detail-list{max-height:48vh;overflow:auto;scrollbar-width:thin}.user-detail-list>div{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid #e8ebdf}
+.user-detail-list small{display:block;font-size:12px;color:#818a77;margin-top:5px}
+.night .di-stat{background:#252d28;color:#edf0e9;border-color:#3a4439}.night .di-stat:hover,.night .di-state:hover{background:#343e30}
+.night .di-state{background:#30382d;color:#e5eada}.night .di-apps strong{color:#e5eada}.night .user-detail-list>div{border-color:#3a4439}
+@media(max-width:800px){.di-top{grid-template-columns:repeat(2,minmax(0,1fr))}.di-middle{grid-template-columns:1fr}.di-apps{flex-wrap:wrap;gap:14px}.users-table{min-width:900px}.user-tools{flex-wrap:wrap}.user-tools input{width:100%}.di-stat{padding:18px}}
+</style><style>
+/* Scoped model assignment dialog: global form widths must not stretch checkboxes. */
+#dialog.model-assign-dialog{width:min(980px,94vw);max-width:94vw;padding:24px;box-sizing:border-box;overflow:hidden}
+.model-assign-dialog .ma-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.model-assign-dialog h2,.model-assign-dialog h3{margin:0}
+.model-assign-dialog .ma-head p{margin:8px 0 0;font-size:13px}
+.model-assign-dialog .ma-filters{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:12px;margin:20px 0 14px}
+.model-assign-dialog .ma-filters input,.model-assign-dialog .ma-filters select{width:100%;min-width:0;margin:0;box-sizing:border-box}
+.model-assign-dialog .ma-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.model-assign-dialog .ma-groups.ma-single{grid-template-columns:minmax(0,1fr)}
+.model-assign-dialog .ma-group{min-width:0;border:1px solid #e5e8dc;border-radius:14px;overflow:hidden}
+.model-assign-dialog .ma-group header{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;background:#f6f7f0}
+.model-assign-dialog h3{font-size:15px}
+.model-assign-dialog .ma-columns,.model-assign-dialog .mrow{display:grid;grid-template-columns:minmax(0,1fr) 48px 48px;align-items:center;gap:4px;padding:0 12px}
+.model-assign-dialog .ma-columns{height:32px;font-size:12px;color:#75806c}
+.model-assign-dialog .ma-columns span:not(:first-child){text-align:center}
+.model-assign-dialog .ma-list{height: min(42vh,340px);overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;scrollbar-color:#c5cbbb transparent}
+.model-assign-dialog .mrow{min-height:44px;border-top:1px solid #f0f1e9}
+.model-assign-dialog .ma-school{font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model-assign-dialog .mrow label{display:flex;width:auto;min-width:0;margin:0;padding:0;align-items:center;justify-content:center}
+.model-assign-dialog .mrow input[type=checkbox]{appearance:auto;width:16px!important;height:16px!important;min-width:16px;max-width:16px;margin:0;padding:0;flex:none;accent-color:#d8b72e}
+.model-assign-dialog .ma-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:18px}
+.model-assign-dialog .ma-foot .actions{margin:0}
+.model-assign-dialog [hidden]{display:none!important}
+.model-assign-dialog .ma-empty,.model-assign-dialog .ma-no-match{padding:12px 16px;font-size:13px;color:#7a8272}
+.night .model-assign-dialog .ma-group{border-color:#41473c}
+.night .model-assign-dialog .ma-group header{background:#293027}
+.night .model-assign-dialog .mrow{border-color:#343b30}
+@media(max-width:640px){#dialog.model-assign-dialog{padding:16px}.model-assign-dialog .ma-groups{grid-template-columns:1fr}.model-assign-dialog .ma-list{height:160px}.model-assign-dialog .ma-filters{grid-template-columns:minmax(0,1fr) 110px}.model-assign-dialog .ma-head{gap:8px}}
+</style><style>
+main>.top{display:none!important}
+.page-head{display:flex;align-items:center;gap:12px;background:#fffef9;border:1px solid #e7e9df;border-radius:999px;padding:8px 8px 8px 20px;margin:0 0 18px;box-shadow:0 1px 2px #1b231a08}
+.page-head>h2{font-size:16px;margin:0;font-weight:750;letter-spacing:.2px;white-space:nowrap}
+.pg-actions{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0}
+.pg-actions input,.pg-actions select{margin:0;height:34px;padding:0 14px;border-radius:999px;width:auto;min-width:0;border:1px solid #e3e5db;background:#fff}
+.pg-actions input[type=search]{width:clamp(150px,22vw,250px)}
+.pg-actions button{padding:8px 15px;border-radius:999px;white-space:nowrap}
+.pg-actions .muted{font-size:12.5px;color:#8a9183;white-space:nowrap}
+.support{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.support form{margin:0;display:flex}
+.support form button{background:none;border:0;border-radius:8px;padding:5px 9px;color:#7d8672;font-size:12px;cursor:pointer;font-weight:500}
+.support form button:hover{background:#eef0e4;color:#3d453a}
+.night .page-head{background:#242a2c;border-color:#39413e}
+.night .pg-actions input,.night .pg-actions select{background:#1e2426;border-color:#3a423b;color:#e4e7e1}
+.night .support form button{color:#a9b1a2}
+.night .support form button:hover{background:#39413e;color:#eef1e8}
+@media(max-width:600px){.support{display:flex!important}}@media(max-width:900px){.page-head{flex-wrap:wrap;border-radius:20px;padding:10px 12px}.pg-actions{margin-left:0;width:100%;flex-wrap:wrap}.pg-actions input[type=search]{flex:1;width:auto}}
+</style><aside><div class="side-title"><div class="school" id="tenant">总后台·狐友</div><button class="theme" id="theme" aria-label="切换白天夜间模式" title="切换白天夜间模式">☾</button></div><nav class="nav" id="nav"></nav><div class="support">__ADMIN_LOGOUT__</div><button class="collapse" id="collapse" aria-label="收起侧栏">‹</button></aside><main><header class="top"><h1 id="crumb">圈子管理</h1><a class="secondary" href="/channel-preview" target="_blank" rel="noopener" style="margin-left:auto;text-decoration:none;padding:7px 12px;border-radius:9px;background:#f0f1eb;color:#333">频道搬运预览</a><a class="secondary" href="/channel-sources" target="_blank" rel="noopener" style="margin-left:8px;text-decoration:none;padding:7px 12px;border-radius:9px;background:#f0f1eb;color:#333">频道素材源</a></header><div id="content"></div></main><dialog id="dialog"></dialog><div class="water" aria-hidden="true"><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span><span>__COMMUNITY_TRACKING_ID__</span></div><script>
+const adminGroups=[['工作台',['数据看板']],['用户与圈子',['用户','圈子管理','发帖画像']],['平台配置',['模型管理','头像库','站内信']],['运维记录',['管理记录']]];
+const systemRole='super_admin';
+let avCat='全部',page='数据看板',fold=false,managedSchools=[],archivedSchools=[],actors=[],avUps=[];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=s=>document.querySelector(s);const time=t=>t?new Date(t*1000).toLocaleString():'—';
+const day=t=>t?new Date(t*1000).toLocaleDateString('zh-CN',{year:'numeric',month:'numeric',day:'numeric'}):'—';const mdhm=t=>{if(!t)return '—';const d=new Date(t*1000);const p=n=>String(n).padStart(2,'0');return `${d.getMonth()+1}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
+async function api(path,body={}){let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json','X-Api-Key':'__API_TOKEN__'},body:JSON.stringify(body)}),v=await r.json();if(!r.ok||v.error)throw Error(v.error||'请求失败');return v}
+function toast(t){let x=document.createElement('div');x.className='toast';x.textContent=t;document.body.append(x);setTimeout(()=>x.remove(),3000)}
+const input=(label,name,value='',type='text')=>`<label>${label}<input autocomplete="off" name="${name}" type="${type}" ${type==='number'?'step="any"':''} value="${esc(value)}"></label>`;
+const area=(label,name,value='',hint='')=>`<label>${label}<textarea autocomplete="off" name="${name}" placeholder="${hint}">${esc(value)}</textarea></label>`;
+
+function copyValue(value,label){if(!value)return '—';return `<button type="button" class="copy-value" data-copy-value="${esc(value)}" title="点击复制${esc(label)}" aria-label="复制${esc(label)}"><span>${esc(value)}</span>${svg('M9 9h12v12H9z M15 9V3H3v12h6')}</button>`}
+async function copyText(value){if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(value);return}catch(e){}}const field=document.createElement('textarea');field.value=value;field.setAttribute('readonly','');field.style.cssText='position:fixed;left:-9999px';document.body.append(field);try{field.select();if(!document.execCommand('copy'))throw Error('复制失败')}finally{field.remove()}}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-copy-value]');if(!b)return;try{await copyText(b.dataset.copyValue);toast('已复制')}catch(err){toast('复制失败，请手动选择号码复制')}});
+function note(t){return t?`<p class="muted">${t}</p>`:''}
+const icons={'站内信':'M3 6h18v12H3z M3 7l9 6 9-6','移帖规则':'M4 7h9 M4 12h6 M4 17h9 M17 8l4 4-4 4','匿名发帖':'M4 10h16v9H4z M7 10V6l5-3 5 3v4 M8 14h1 M15 14h1','热点选题库':'M12 3c2 5 7 6 7 12a7 7 0 0 1-14 0c0-3 2-5 4-7v5c3-2 3-6 3-10z','运行概况':'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','账号与人设':'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M20 8v6 M17 11h6','自动发帖':'M12 3v12 M7 8l5-5 5 5 M4 15v5h16v-5','发帖记录':'M5 3h14v18H5z M8 8h8 M8 12h8 M8 16h5','互动记录':'M3 4h18v12H9l-6 5z M7 8h10 M7 12h6','本校资料库':'M3 4h7l2 3 2-3h7v16h-7l-2 2-2-2H3z M12 7v15','AI 问答设置':'M4 6h16v12H4z M12 2v4 M8 10h1 M15 10h1 M8 14h8','AI 问答记录':'M4 3h12v5h5v13H4z M16 3l5 5 M8 12h9 M8 16h6','移帖记录':'M5 3h14v18H5z M8 8l2 2 4-4 M8 15h8','账号授权':'M8 10V7a4 4 0 0 1 8 0v3 M5 10h14v11H5z M12 14v3','AI 配置':'M4 6h16 M4 12h16 M4 18h16 M8 3v6 M16 9v6 M10 15v6','社区设置':'M12 3v4 M12 17v4 M3 12h4 M17 12h4 M6 6l3 3 M15 15l3 3 M6 18l3-3 M15 9l3-3','圈子管理':'M3 21h18 M5 21V9l7-6 7 6v12 M9 21v-7h6v7','模型管理':'M4 7h16v10H4z M8 11h2 M12 11h2 M8 14h6','数据看板':'M4 20h16 M7 20v-8 M12 20V4 M17 20v-5','卡密与续费':'M3 5h18v14H3z M3 10h18 M7 15h4'};
+function svg(path){return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`}
+function icon(n){return svg(n==='用户'?'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M20 8v6 M17 11h6':icons[n]||icons['AI 配置'])}
+function themeIcon(){return document.body.classList.contains('night')?svg('M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8 M12 2v2 M12 20v2 M2 12h2 M20 12h2 M5 5l1.5 1.5 M17.5 17.5L19 19 M5 19l1.5-1.5 M17.5 6.5L19 5'):"<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20.5 14A8.5 8.5 0 0 1 10 3.5 8.5 8.5 0 1 0 20.5 14z\"/></svg>"}
+function nav(){document.body.classList.toggle('folded',fold);
+ $('#nav').innerHTML=adminGroups.map(([label,items])=>`<section class="nav-group"><div class="nav-label">${label}</div>${items.map(n=>`<button data-page="${n}" class="${page===n?'active':''}" title="${n}"><span class="nav-icon">${icon(n)}</span><span class="nav-text">${n}</span></button>`).join('')}</section>`).join('');
+ $('#tenant').textContent='总后台·狐友';
+ $('#crumb').textContent=page;
+ $('#collapse').innerHTML=svg(fold?'M9 6l6 6-6 6':'M15 6l-6 6 6 6');
+ $('#collapse').setAttribute('aria-label',fold?'展开侧栏':'收起侧栏')}
+function mmss(ts){const s=Math.max(0,Math.floor((ts||0)-Date.now()/1000));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')}
+let cardTimer=null;
+function startCardTimers(){if(cardTimer)clearInterval(cardTimer);const tick=()=>{document.querySelectorAll('[data-card-timer]').forEach(el=>{const left=Number(el.dataset.cardTimer||0)-Date.now()/1000;if(left<=0){el.textContent='已过期';el.className='badge status-bad'}else el.textContent='已生成 · 剩 '+mmss(Number(el.dataset.cardTimer))})};tick();cardTimer=setInterval(tick,1000)}
+const _adminPageCache=new Map();async function render(){nav();const _c=$('#content');const _p=page;const _cached=_adminPageCache.get(_p);if(_cached){_c.innerHTML=_cached;_c.style.opacity='1'}else if(_c.innerHTML.trim()){_c.style.opacity='0.65'}else{_c.innerHTML='<p class="muted">正在读取…</p>'}let h='';try{
+if(page==='数据看板'){
+ const r=await api('/api/platform',{action:'dashboard',view:'compact'}),t=r.summary||{},today=r.today||{},apps=r.applications||{},lc=r.lifecycle||{},rem=r.billing_reminders||[];
+ dashboardLinks=Object.fromEntries((r.attention||[]).map(x=>[x.key,{ids:x.ids,label:x.label}]));dashboardLinks.soon={ids:r.soon_ids||[],label:'7天内到期'};
+ const stat=(label,value,button)=>'<button class="di-stat" '+button+'><span>'+label+'</span><strong>'+Number(value||0)+'</strong></button>';
+ h='<section class="page-head"><h2>数据看板</h2></section><div class="di-top">'+stat('登录账号',t.users,'data-open-users')+stat('圈子',t.schools,'data-open-schools')+stat('体验中',t.trial,'data-open-users data-user-trial="1"')+stat('7天内到期',t.soon,'data-insight="soon"')+'</div>'+
+ '<div class="di-middle"><section class="card di-today"><div class="di-heading"><b>今天全站</b><span class="muted">'+mdhm(r.checked)+' 更新</span></div><div class="di-numbers">'+
+ '<div><strong>'+Number(today.posts||0)+'</strong><span>已发帖子</span><small>普通 '+Number(today.normal||0)+' · 匿名 '+Number(today.anonymous||0)+'</small></div>'+
+ '<div><strong>'+Number(today.comments||0)+'</strong><span>已核验评论</span></div><div><strong>'+Number(today.materials||0)+'</strong><span>新增素材</span></div></div>'+
+ (r.incomplete?'<p class="di-warning">统计暂不完整，'+Number(r.incomplete)+'个圈子读取失败。</p>':'')+'</section>'+
+ '<section class="card di-attention"><div class="di-heading"><b>圈子状态</b></div><div class="di-attention-grid">'+(r.attention||[]).map(x=>'<button class="di-state" data-insight="'+esc(x.key)+'"><span>'+esc(x.label)+'</span><b>'+x.ids.length+'</b></button>').join('')+'</div></section></div>'+
+ '<section class="card di-apps"><b>体验申请</b><span>今天 <strong>'+Number(apps.today||0)+'</strong></span><span>近7天 <strong>'+Number(apps.week||0)+'</strong></span><button class="secondary" data-open-users data-user-trial="1">查看体验用户</button></section>'+
+ '<section class="card" style="margin-top:16px"><div class="di-heading"><b>工具生命周期</b><span class="muted">'+Number(t.schools||0)+' 个圈子</span></div><div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:10px">'+
+ [['paid','正常付费','status-good'],['trial','体验期','badge-trial'],['expired_credit','到期消耗余额中（禁充）','status-wait'],['stopped','已停用（7天内）','status-wait'],['locked','已锁定（超7天）','status-bad']].map(x=>'<span class="badge '+x[2]+'">'+x[1]+' '+Number(lc[x[0]]||0)+'</span>').join('')+
+ '</div></section>'+
+ '<section class="card" style="margin-top:16px"><div class="di-heading"><b>运营提醒：已付费但额度为 0 且无自配模型</b><span class="muted">'+rem.length+' 个</span></div>'+
+ (rem.length?'<div style="overflow:auto;margin-top:10px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="color:#8b9186;text-align:left"><th style="padding:6px 8px">圈子</th><th>账号</th><th>到期</th><th>状态</th><th>建议</th></tr></thead><tbody>'+rem.map(x=>'<tr style="border-top:1px solid #eef0e6"><td style="padding:7px 8px">'+esc(x.name||'')+'</td><td>'+esc(x.account||'—')+'</td><td>'+(x.expires?day(x.expires-1):'—')+'</td><td>'+esc(x.lifecycle_label||'—')+'</td><td>提醒充值或配置模型</td></tr>').join('')+'</tbody></table></div>':'<p class="muted" style="margin:10px 0 0">暂无需要提醒的圈子。</p>')+
+ '</section>';
+}
+else if(page==='用户'){
+ const r=await api('/api/platform',{action:'users'});userItems=r.items||[];
+ h='<section class="page-head"><h2>用户</h2><div class="pg-actions"><input autocomplete="off" id="user-search" type="search" placeholder="搜索账号、微信或圈子" aria-label="搜索用户" value="'+esc(userQuery)+'"><select id="user-filter" aria-label="用户筛选"><option value="all">全部用户</option><option value="trial">体验用户</option><option value="same">同微信多账号</option></select></div></section>'+'<section class="card user-panel"><div class="users-scroll"><table class="users-table"><thead><tr><th>登录账号</th><th>微信号</th><th>圈子</th><th>状态</th><th>最早到期</th><th>最近登录</th><th>操作</th></tr></thead><tbody>'+
+ userItems.map(u=>'<tr data-user-row="'+esc(u.id)+'"><td><button class="user-name'+(u.paid_count?' paid':'')+'" data-user-detail="'+esc(u.id)+'">'+esc(u.username)+'</button>'+(u.linked_account?'<div class="user-hint">已关联 '+esc(u.linked_account)+'</div>':'')+'</td><td><div>'+u.contacts.map(esc).join(' / ')+'</div>'+(u.same_contacts.length?'<div class="user-hint">同微信另有 '+u.same_contacts.map(esc).join('、')+'</div>':'')+'</td><td><button class="user-schools" data-user-detail="'+esc(u.id)+'">'+Number(u.school_count)+' 个圈子'+(u.archived_count?' · '+Number(u.archived_count)+'个归档':'')+'</button><div class="user-school-names">'+u.schools.filter(s=>s.state!=='archived').slice(0,2).map(s=>esc(s.name)).join(' / ')+'</div>'+(u.paid_count?'<div class="user-hint">付费 '+u.paid_count+' 个'+(u.plans.length?' · '+u.plans.join(' / '):'')+'</div>':'')+'</td><td><span class="badge '+(u.state==='active'?'status-good':u.state==='expired'?'status-bad':'status-wait')+'">'+esc(userStates[u.state]||u.state)+'</span>'+(u.schools.some(s=>s.experience)?'<span class="badge badge-trial">体验</span>':'')+'</td><td>'+(u.expires?day(u.expires-1):'—')+'</td><td>'+(u.last_login?mdhm(u.last_login):'从未登录')+'</td><td><button class="secondary mini" data-user-detail="'+esc(u.id)+'">查看详情</button></td></tr>').join('')+
+ '</tbody></table><p id="user-empty" class="muted" hidden>没有符合条件的账号</p></div></section>';
+}
+else if(page==='模型管理'){const r=await api('/api/platform',{action:'models'}),items=r.items||[],schools=r.schools||[];const NAME={zhipu:'智谱 GLM',deepseek:'DeepSeek',custom:'其他'};const nm=id=>{const s=schools.find(x=>x.id===id);return s?s.name:id};h='<section class="page-head"><h2>模型管理</h2><div class="pg-actions"><span class="muted">'+items.length+' 个模型</span><button id="model-add">＋ 添加模型</button></div></section><div class="models-grid">'+(items.map(x=>{
+const list=x.schools||[],textCount=list.filter(s=>s.text).length,imageCount=list.filter(s=>s.image).length,assigned=list.filter(s=>s.text||s.image),names=assigned.map(s=>nm(s.id)).join('、');
+return '<article class="model-tile"><div class="model-tile-head"><div class="model-title"><b title="'+esc(x.name)+'">'+esc(x.name)+'</b><span class="model-provider">'+esc(NAME[x.provider]||x.provider)+'</span></div><span class="model-assignment-state '+(assigned.length?'has-assignment':'')+'" title="'+esc(names)+'">'+(assigned.length?'已分配 '+assigned.length+' 个':'未分配')+'</span></div><div class="model-endpoint" title="'+esc(x.base_url||'使用服务商官方接口')+'">'+(x.base_url?esc(x.base_url):'官方接口')+'</div><div class="model-usage"><div><span>文字</span><b>'+textCount+'<small>个</small></b></div><div><span>图像</span><b>'+imageCount+'<small>个</small></b></div></div><div class="model-tile-actions"><button data-model-assign="'+esc(x.id)+'">分配圈子</button><button class="model-delete secondary" data-model-del="'+esc(x.id)+'">删除</button></div></article>';
+}).join('')||'<section class="models-empty"><b>还没有模型</b><p>添加模型后，即可分配给圈子使用。</p><button id="model-empty-add">添加模型</button></section>')+'</div>';const box=$('#content');box.onclick=async e=>{const add=e.target.closest('#model-add,#model-empty-add'),as=e.target.closest('[data-model-assign]'),del=e.target.closest('[data-model-del]');if(!add&&!as&&!del)return;const d=$('#dialog');if(add){d.innerHTML=`<h2>添加模型</h2><label>名称<input autocomplete="off" id="m-name" maxlength="40" placeholder="例如 智谱GLM"></label><label>类型<select id="m-provider"><option value="zhipu">智谱 GLM</option><option value="deepseek">DeepSeek</option><option value="custom">其他</option></select></label><label>接口地址<input autocomplete="off" id="m-base" placeholder="留空用官方默认"></label><label>API Key<input autocomplete="new-password" id="m-key" type="password" placeholder="粘贴密钥"></label><div class="actions"><button data-close class="secondary">取消</button><button id="m-save">保存</button></div>`;d.showModal();$('#m-save').onclick=async()=>{try{await api('/api/platform',{action:'model-add',name:$('#m-name').value.trim(),provider:$('#m-provider').value,base_url:$('#m-base').value.trim(),key:$('#m-key').value.trim()});d.close();await render();toast('已保存')}catch(err){alert(err.message)}};return}if(del){const x=items.find(v=>v.id===del.dataset.modelDel);d.innerHTML=`<h2>删除模型</h2><p>确定删除「${esc(x.name)}」吗？已分配给 ${x.schools.length} 个圈子，删除后这些圈子不再使用此分配模型。</p><div class="actions"><button data-close class="secondary">取消</button><button id="m-del-ok">删除</button></div>`;d.showModal();$('#m-del-ok').onclick=async()=>{try{await api('/api/platform',{action:'model-del',id:x.id});d.close();await render();toast('已删除')}catch(err){alert(err.message)}};return}const x=items.find(v=>v.id===as.dataset.modelAssign);
+d.classList.add('model-assign-dialog');
+d.addEventListener('close',()=>d.classList.remove('model-assign-dialog'),{once:true});
+const group=(own,title)=>{const rows=schools.filter(s=>Boolean(s.own)===own);return '<section class="ma-group" data-own="'+Number(own)+'"><header><h3>'+title+'</h3><span class="badge">'+rows.length+' 个</span></header><div class="ma-columns"><span>圈子</span><span>文字</span><span>图像</span></div><div class="ma-list">'+(rows.map(s=>{const a=x.schools.find(v=>v.id===s.id)||{};return '<div class="mrow" data-sch="'+esc(s.id)+'" data-name="'+esc(s.name)+'"><span class="ma-school" title="'+esc(s.name)+'">'+esc(s.name)+'</span><label title="分配文字用途"><input aria-label="'+esc(s.name)+' 文字" type="checkbox" class="mut" '+(s.own_text?(s.own_text<0?'disabled title="暂时无法确认该校配置" '+(a.text?'checked':''):'disabled title="请先清除文字自配"'):a.text?'checked':'')+'></label><label title="分配图像用途"><input aria-label="'+esc(s.name)+' 图像" type="checkbox" class="mui" '+(s.own_image?(s.own_image<0?'disabled title="暂时无法确认该校配置" '+(a.image?'checked':''):'disabled title="请先清除图像自配"'):a.image?'checked':'')+'></label></div>'}).join('')||'<p class="ma-empty">暂无圈子</p>')+'</div><p class="ma-no-match" hidden>没有匹配的圈子</p></section>'};
+d.innerHTML='<div class="ma-head"><div><h2>分配圈子</h2><p class="muted">'+esc(x.name)+' · 自配与超管分配互斥；已有自配须先在单校后台清除。</p></div><button type="button" class="ui-title-close" data-close aria-label="关闭">×</button></div><div class="ma-filters"><input autocomplete="off" id="ma-search" type="search" placeholder="搜索圈子名称" aria-label="搜索圈子"><select id="ma-filter" aria-label="配置状态"><option value="all">全部圈子</option><option value="0">未配置</option><option value="1">已配置</option></select></div><div class="ma-groups">'+group(false,'未配置')+group(true,'已配置 / 待确认（'+schools.filter(s=>s.own_text<0||s.own_image<0).length+' 个读不到配置）')+'</div><div class="ma-foot"><span id="ma-summary" class="muted"></span><div class="actions"><button data-close class="secondary">取消</button><button id="m-assign-ok">保存分配</button></div></div>';
+const summary=()=>{const rows=[...d.querySelectorAll('.mrow')];$('#ma-summary').textContent='当前分配 '+rows.filter(r=>r.querySelector('.mut').checked||r.querySelector('.mui').checked).length+' 个'};
+const filter=()=>{const q=$('#ma-search').value.trim().toLocaleLowerCase(),state=$('#ma-filter').value;d.querySelectorAll('.ma-group').forEach(g=>{g.hidden=state!=='all'&&g.dataset.own!==state;let n=0;g.querySelectorAll('.mrow').forEach(r=>{r.hidden=!r.dataset.name.toLocaleLowerCase().includes(q);if(!r.hidden)n++});g.querySelector('.ma-no-match').hidden=n>0||!g.querySelector('.mrow')});d.querySelector('.ma-groups').classList.toggle('ma-single',state!=='all')};
+$('#ma-search').oninput=filter;$('#ma-filter').onchange=filter;d.querySelectorAll('.mrow input').forEach(el=>el.onchange=summary);summary();d.showModal();
+$('#m-assign-ok').onclick=async()=>{const btn=$('#m-assign-ok');btn.disabled=true;try{const list=[...d.querySelectorAll('.mrow')].filter(r=>r.querySelector('.mut').checked||r.querySelector('.mui').checked).map(r=>({school:r.dataset.sch,text:r.querySelector('.mut').checked,image:r.querySelector('.mui').checked}));await api('/api/platform',{action:'model-assign',id:x.id,assignments:list});d.close();await render();toast('已保存分配')}catch(err){alert(err.message)}finally{btn.disabled=false}};};}else if(page==='头像库'){
+ const [r,u]=await Promise.all([api('/api/platform',{action:'avatar-list',category:avCat}),api('/api/platform',{action:'avatar-uploads'})]);avUps=u.items||[];
+ const items=[...(r.items||[])].sort((a,b)=>Number(b.code)-Number(a.code)),cats=r.categories||[],all=r.all||[],job=r.job||{};
+ const countOf=n=>{const c=cats.find(x=>x.name===n);return c?c.n:0};
+ const chip=(n,c)=>'<button class="av-chip'+(avCat===n?' on':'')+'" data-av-cat="'+esc(n)+'">'+esc(n)+'<i>'+c+'</i></button>';
+ h='<section class="page-head"><h2>头像库</h2><div class="pg-actions"><span class="muted">共 '+(r.total||0)+' 张</span>'+(avUps.length?'<button class="secondary" data-av-review>待审核 '+avUps.length+' 张</button>':'')+'</div></section>';
+ if(job.state==='running')h+='<p class="av-tip">正在生成「'+esc(job.category||'')+'」 '+(job.done||0)+'/'+(job.total||0)+' 张，完成后自动刷新…</p>';
+ else if(job.state==='error')h+='<p class="av-tip err">上一批出错：'+esc(job.error||'')+'</p>';
+ else if(job.state==='done'&&job.total)h+='<p class="av-tip">上一批「'+esc(job.category||'')+'」成功 '+(job.done||0)+' 张'+(job.fail?'，失败 '+job.fail+' 张':'')+'。</p>';
+ h+='<div class="av-grid">'+(items.length?items.map(x=>'<figure class="av-cell"><img loading="lazy" src="/avatar/'+esc(x.file)+'" alt="">'
+  +'<figcaption><span>'+esc(x.code||'')+'</span><b>'+(x.bytes/1024).toFixed(1)+'KB</b><button data-av-del="'+esc(x.id)+'" title="删除">✕</button></figcaption></figure>').join('')
+  :'<p class="muted">还没有头像。</p>')+'</div>';
+ const box=$('#content');
+ box.onclick=async e=>{
+  const c=e.target.closest('[data-av-cat]');
+  if(c){avCat=c.dataset.avCat;await render();return}
+  const del=e.target.closest('[data-av-del]');
+  if(del){if(!confirm('删掉这张头像？删了就找不回来了。'))return;
+   try{await api('/api/platform',{action:'avatar-del',id:del.dataset.avDel});await render();toast('已删除')}catch(err){alert(err.message)}
+   return}
+  const g=e.target.closest('#av-gen');
+  if(g){const d=$('#dialog');
+   d.innerHTML='<h2>生成头像</h2><label>分类<select id="av-cat-pick">'+all.map(x=>'<option'+((avCat!=='全部'&&avCat===x.name)?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label>'
+    +'<label>张数<input autocomplete="off" id="av-n" type="number" value="5" min="1" max="20"></label>'
+    +'<p class="muted">每张大约 10 秒，20 张约 3 分钟。生成时页面可以关掉，回头再看。</p>'
+    +'<div class="row"><button class="secondary" data-close>取消</button><button id="av-go">开始生成</button></div>';
+   d.showModal();
+   $('#av-go').onclick=async()=>{const btn=$('#av-go');btn.disabled=true;
+    try{await api('/api/platform',{action:'avatar-gen',category:$('#av-cat-pick').value,count:Number($('#av-n').value)||5});d.close();await render();toast('开始生成，稍等')}
+    catch(err){alert(err.message);btn.disabled=false}};
+   return}
+ };
+ if(job.state==='running')setTimeout(()=>{if(page==='头像库')render()},8000);
+}else if(page==='圈子管理'){const r=await api('/api/platform');managedSchools=r.items;archivedSchools=r.archived||[];if(schoolViewIds!==null)r.items=r.items.filter(x=>schoolViewIds.includes(x.id));const rel=r.release||{};const pilot=r.items.find(x=>x.is_test);const pilotLine=pilot?.version&&pilot.version!==rel.version?`<span class="release-chip">主校试点 <b>${esc(pilot.version)}</b></span>`:"";const _lp=r.last_push||{};const _pushText=_lp.at?(mdhm(_lp.at)+' 全推'):(_lp.inferred?'已全量推送':'未全量推送');const relLine=rel.version?`<span class="release-chip" title="单校代码 ${esc(rel.sha256||"")} · ${esc(rel.file||"index.html")}${rel.pages?` · ${rel.pages} 个页面`:``}${rel.size?` · ${Math.round(rel.size/1024)}K`:``}">${esc(rel.version)} · ${esc(_pushText)}${rel.stale?` <i class="release-stale">（未同步）</i>`:``}</span>`:``;h=`<section class="page-head"><h2>圈子管理</h2><div class="pg-actions">${relLine}<button data-school-create>添加圈子</button></div></section>${schoolViewIds!==null?'<div class="school-filter-bar"><b>'+esc(schoolViewLabel)+'</b><span class="muted">'+r.items.length+' 个</span><button class="secondary" data-school-filter-clear>全部圈子</button></div>':''}<div class="school-cards">${r.items.map(x=>{const a=x.activation||{},st=a.state||'expired';const badge=st==='used'?`<span class="badge status-good">已使用</span>`:st==='bound'?`<span class="badge status-wait">已绑定 · 待登录</span>`:st==='generated'?`<span class="badge status-wait" data-card-timer="${a.expires_at}">已生成 · 剩 ${mmss(a.expires_at)}</span>`:`<span class="badge status-bad">已过期</span>`;const regen=(st==='generated'||st==='expired')?`<button class="secondary card-regen" data-card-regen="${x.id}">重新生成</button>`:'';const _left=x.access.expires?Math.ceil((x.access.expires-Date.now()/1000)/86400):null;const _soon=!!x.access.active&&_left!==null&&_left<=3;const period=x.access.state==='pending'?(x.access.starts?`<span>有效期 起 ${day(x.access.starts)}</span><span>至 ${day(x.access.expires-1)}</span><span>未激活，已按开通日算（${x.days} 天）</span>`:`<span>有效期 首次进入后开始计算（${x.days} 天）</span>`):`<span><small>起</small> ${day(x.access.starts)}</span><span class="${_soon?'exp-soon':''}"><small>至</small> ${day(x.access.expires?x.access.expires-1:null)}</span>`;const acct=x.account||{};const onlineOn=!!(x.online&&x.online.state==='on');const onlineLabel=onlineOn?'在线':'掉线';const onlineCls=onlineOn?'on':'off';
+return `<article class="card school-card compact channel-style${x.is_test?' own':''}${x.paid?' paid':''}" data-school-detail="${x.id}" title="点击查看详情">
+<div class="school-card-head"><span class="school-name-wrap"><b class="school-name">${esc(x.name)}</b></span>${x.experience?'<span class="badge badge-trial">体验</span>':''}${x.lifecycle_label?'<span class="badge '+(x.lifecycle_state==='paid'?'status-good':x.lifecycle_state==='trial'?'badge-trial':x.lifecycle_state==='locked'||x.lifecycle_state==='suspended'?'status-bad':'status-wait')+'">'+esc(x.lifecycle_label)+'</span>':''}${x.version?`<span class="ver">${esc(x.version)}</span>`:''}<span class="school-online ${onlineCls}"><i></i>${onlineLabel}</span></div>
+<div class="school-rows"><div class="school-row"><span class="k">登录账号</span><span class="v">${acct.username?esc(acct.username):'未注册'}</span></div><div class="school-row"><span class="k">微信号/备注</span><span class="v">${x.wechat||x.note?esc(x.wechat||x.note):'未填写'}</span></div></div>
+<div class="school-dates">${period}</div>
+<div class="school-actions"><button class="secondary" data-school-edit="${x.id}">修改资料</button><button class="secondary" data-school-extend="${x.id}">延长</button><button class="secondary" data-school-toggle="${x.id}">${x.suspended?'恢复':'停用'}</button>${acct.username?`<button class="secondary" data-school-reset="${x.id}">重置密码</button>`:''}</div>
+</article>`;;}).join('')}</div>${(r.archived&&r.archived.length)?`<details class="arch" open><summary>已归档 · ${r.archived.length} 个</summary><div class="school-cards">${r.archived.map(x=>`<article class="card school-card"><div class="school-card-head"><b>${esc(x.name)}${x.version?`<span class="ver">${esc(x.version)}</span>`:``}</b><span class="badge status-bad">已归档</span></div><div class="school-meta"><div class="school-note"><span class="meta-label">联系方式</span>${x.note?copyValue(x.note,'联系方式'):'<span class="meta-empty">未填写</span>'}</div></div><div class="school-dates"><span>归档于 ${day(x.archived_at)}</span></div><div class="school-actions"><button class="secondary" data-school-restore="${x.id}">恢复</button><button class="danger" data-school-delete="${x.id}">删除</button></div></article>`).join('')}</div></details>`:''}`}
+
+
+else if(page==='站内信'){const s=await api('/api/platform'),r=await api('/api/platform',{action:'notice-list'});const list=s.items||[];const nameOf=id=>id==='*'?'全部圈子':((list.find(x=>x.id===id)||{}).name||'已删除的圈子');const opts=['<option value="all">全部圈子</option>'].concat(list.map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`)).join('');h=`<section class="page-head"><h2>站内信</h2></section><section class="card"><label>发给<select id="notice-scope">${opts}</select></label><label>标题<input autocomplete="off" id="notice-title" maxlength="100"></label><label>正文<textarea autocomplete="off" id="notice-body" maxlength="2000"></textarea></label><p class="muted">圈主下次登录后台时会看到，不会发到微信。</p><p><button type="button" id="notice-send">发送</button></p></section><section class="card" style="margin-top:16px"><div class="row"><b>发过的信</b><span>最近 ${r.items.length} 条</span></div>${r.items.map(n=>`<div class="notice-row"><b>${esc(n.title)}</b><span class="badge">${esc(nameOf(n.circle))}</span><span class="badge ${n.reads?'status-good':'status-wait'}">${n.reads?n.reads+' 个已读':'还没人读'}</span><time>${esc(time(n.at))}</time><p>${esc(n.body)}</p></div>`).join('')||note('还没发过。')}</section>`;}
+else if(page==='发帖画像'){
+ const r=await api('/api/platform',{action:'writing-profiles'});
+ h='<section class="page-head"><h2>发帖画像</h2></section><section class="card" style="overflow:auto"><table><thead><tr><th>圈子名称</th><th>发帖画像</th><th>评论画像</th></tr></thead><tbody>'+r.items.map(x=>'<tr><td><button type="button" class="user-name'+(x.paid?' paid':'')+'" data-writing-profile="'+esc(x.id)+'">'+esc(x.name)+'</button></td><td>'+profileBadge(x.post)+'</td><td>'+profileBadge(x.comment)+'</td></tr>').join('')+'</tbody></table></section>';
+}
+else if(page==='管理记录'){const r=await api('/api/platform',{action:'logs'});h=`<section class="page-head"><h2>管理记录</h2><div class="pg-actions"><span class="muted">最近 ${r.items.length} 条</span></div></section><section class="card"><div class="log-list">${r.items.map(adminLogRow).join('')||note('暂无管理记录。')}</div></section>`}
+}catch(e){h=`<section class="card"><p class="muted">读取失败：${esc(e.message)}</p></section>`}if(_p===page){$('#content').innerHTML=h;$('#content').style.opacity='1';if(h&&!h.includes('读取失败：'))_adminPageCache.set(_p,h);if(page==='用户'){$('#user-filter').value=userFilter;filterUsers()};startCardTimers();}}
+function profileBadge(value){return value?'<span class="badge status-good">已生成</span>':'<span class="muted">暂未生成</span>'}
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-writing-profile]');
+ if(!b)return;
+ b.disabled=true;
+ try{
+  const {item}=await api('/api/platform',{action:'writing-profile-detail',id:b.dataset.writingProfile});
+  if(!b.isConnected||page!=='发帖画像')return;
+  const d=$('#dialog');
+  const labels={opening_patterns:'开头写法',length_and_paragraphs:'篇幅与分段',question_and_ending:'提问与收尾',type_differences:'不同帖型的写法',draft_checklist:'草稿检查项',reply_patterns:'回复写法',checklist:'回复检查项'};
+  const section=(title,data)=>'<section><h3>'+title+'</h3>'+(data?Object.entries(data).map(([k,v])=>'<p><b>'+esc(labels[k]||k)+'</b></p><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+esc(Array.isArray(v)?v.map(x=>typeof x==='string'?x:JSON.stringify(x)).join('\n'):typeof v==='string'?v:JSON.stringify(v,null,2))+'</div>').join(''):'<p class="muted">暂未生成</p>')+'</section>';
+  d.innerHTML='<div class="school-detail-head"><h2>'+esc(item.name)+'</h2><button type="button" class="secondary" data-close>关闭</button></div>'+section('发帖画像',item.post)+section('评论画像',item.comment);
+  d.showModal();
+ }catch(err){toast(err.message)}finally{b.disabled=false;}
+});
+function safeLink(url,label='查看原帖'){return /^https:\/\//.test(String(url||''))?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`:''}
+function adminLogRow(x){let d;try{d=JSON.parse(x.detail)}catch{d={}};const titles={create:'登记圈子',update:'修改圈子资料',extend:'延长有效期',pause:'停用后台',resume:'恢复后台','reset-password':'重置密码','regenerate-card':'重新生成卡密',archive:'归档圈子',unarchive:'恢复归档',delete:'删除圈子','release-push':'全量推送','notice-send':'发送站内信'},status=d.action==='release-push'?(d.version||'已推送')+(d.schools?' · '+d.schools+' 个':''):(typeof d.result==='string'?d.result:'已记录');return `<details class="admin-log-row"><summary><b>${esc(titles[d.action]||d.action||'管理操作')}</b><span class="admin-log-school">${esc(d.name||d.version||'—')}</span><time>${esc(time(x.at))}</time><span class="badge ${status==='完成'?'status-good':'status-wait'}">${esc(status)}</span><span class="admin-log-chevron" aria-hidden="true">⌄</span></summary><div class="admin-log-detail">${logCard(x,'platform')}</div></details>`}
+function logCard(x,category){let d;try{d=JSON.parse(x.detail)}catch{d={description:x.detail}}if(!d||typeof d!=='object')d={description:String(d)};let r=d.result&&typeof d.result==='object'?d.result:{},out=d.result&&typeof d.result!=='object'?String(d.result):'',names={verified:'已核验',submitted:'已提交',pending_review:'待审核',rejected:'已拦截',allow:'建议通过',review:'待人工审核',block:'建议拦截'};let status=d.draft_deleted?'草稿已删除':d.user_deleted?'测试帖已删除':names[out]||names[r.risk]||out||'已记录';if(['move','unlink'].includes(d.action))status=r.ok===false?'失败':r.verified?'已核验':r.ok?'已提交':'已记录';const positive=['已核验','完成','建议通过'].includes(status),negative=['失败','已拦截','建议拦截'].includes(status),title=({'move':'移动帖子','unlink':'移出圈子','create':'登记圈子','update':'修改圈子资料','extend':'延长有效期','pause':'停用圈子后台','resume':'恢复圈子后台'}[d.action]||d.action)||({'posting':'发帖操作','qa':'资料库问答','interaction':'账号互动','governance':'内容审核','knowledge':'资料管理'}[category]||'操作记录'),actor=d.actor||d.actor_name||actors.find(a=>a.id===d.actor_id)?.name,body=d.content||d.answer||r.summary||d.description||d.question||'',fields=[['帖子 ID',d.feed],['原分区',r.from],['目标分区',d.to||r.to],['平台返回状态',r.status],['操作账号',actor],['圈子名称',d.name],['有效天数',d.days],['目标分区',d.board||d.to_board],['问题',d.question],['处理理由',d.reason||(Array.isArray(r.reasons)?r.reasons:[]).join('；')],['置信度',r.confidence!==undefined?Math.round(r.confidence*100)+'%':d.confidence!==undefined?Math.round(d.confidence*100)+'%':null],['模型',r.model||d.model],['规则版本',r.rule||d.rule],['扫描动态',d.scanned!==undefined?d.scanned+' 条':null],['待审核资料',d.created!==undefined?d.created+' 条':null],['图片数量',d.images!==undefined?d.images+' 张':null],['图片文字',r.ocr],['执行情况',d.executed===false?'仅分析，未执行治理':null]].filter(([k,v])=>v!==undefined&&v!==null&&v!=='');return `<article class="log-entry"><div class="log-head"><b>${esc(title)}</b><span class="badge ${positive?'status-good':negative?'status-bad':'status-wait'}">${esc(status)}</span></div><div class="log-meta"><span>${time(x.at)}</span><span>记录 #${x.id}</span></div><div class="log-body">${esc(body)}</div>${fields.length?`<dl class="log-fields">${fields.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`:''}${safeLink(d.url||d.source||r.source_url)}</article>`}
+document.addEventListener('click',async e=>{
+ const rv=e.target.closest('[data-av-review]');
+ if(rv){const d=$('#dialog');
+  d.innerHTML='<h2>待审核头像</h2><p class="muted">通过后会分配编号，同步到所有圈子的头像库。</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;max-height:56vh;overflow:auto">'
+   +avUps.map((x,i)=>'<div style="text-align:center"><img src="'+x.url+'" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block"><div style="font-size:12px;margin:6px 0 4px">'+esc(x.school_name||'')+'</div><div style="display:flex;gap:6px;justify-content:center"><button data-av-approve="'+i+'">通过</button><button class="secondary" data-av-reject="'+i+'">拒绝</button></div></div>').join('')
+   +'</div><div class="actions"><button data-av-approve-all>全部通过</button><button type="button" data-close>关闭</button></div>';
+  d.showModal();return}
+ const ava=e.target.closest('[data-av-approve-all]');
+ if(ava){if(!confirm('把当前 '+avUps.length+' 张待审全部通过？池里已有的同一张会自动跳过。'))return;
+  ava.disabled=true;ava.textContent='处理中…';
+  try{const rr=await api('/api/platform',{action:'avatar-approve-all'});$('#dialog').close();await render();
+   toast('通过 '+rr.approved+' 张'+(rr.dup?'，跳过重复 '+rr.dup+' 张':'')+(rr.failed?'，失败 '+rr.failed+' 张':''))}
+  catch(err){alert(err.message)}finally{ava.disabled=false}
+  return}
+ const ap=e.target.closest('[data-av-approve]');
+ if(ap){const it=avUps[+ap.dataset.avApprove];if(!it)return;ap.disabled=true;
+  try{const rr=await api('/api/platform',{action:'avatar-approve',id:it.id,school:it.school});toast(rr.dup?'池里已有同一张（'+rr.code+'），已跳过':'已通过，编号 '+rr.code);avUps=avUps.filter(x=>x!==it);$('#dialog').close();await render()}catch(err){alert(err.message)}finally{ap.disabled=false}return}
+ const rj=e.target.closest('[data-av-reject]');
+ if(rj){const it=avUps[+rj.dataset.avReject];if(!it)return;rj.disabled=true;
+  try{await api('/api/platform',{action:'avatar-reject',id:it.id,school:it.school});toast('已拒绝');avUps=avUps.filter(x=>x!==it);$('#dialog').close();await render()}catch(err){alert(err.message)}finally{rj.disabled=false}return}
+});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-page],[data-close]');if(!b)return;
+ if(b.dataset.page){schoolViewIds=null;schoolViewLabel='';page=b.dataset.page;render();return}
+ if(b.hasAttribute('data-close')){const d=$('#dialog');if(d.open)d.close()}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-school-create],[data-school-edit],[data-school-extend],[data-school-toggle],[data-school-reset],[data-card-regen]');if(!b)return;b.disabled=true;try{if(systemRole!=='super_admin')throw Error('仅超级管理员可操作');const x=managedSchools.find(x=>x.id===(b.dataset.schoolEdit||b.dataset.schoolExtend||b.dataset.schoolToggle||b.dataset.schoolReset));const d=$('#dialog');if(b.dataset.cardRegen){const t=managedSchools.find(s=>s.id===b.dataset.cardRegen)||{};d.innerHTML=`<h2>重新生成卡密</h2><p>${esc(t.name||'')}</p><p>旧卡密立即作废，新卡密从点击这一刻起 <b>12 小时内</b>有效。</p><p class="muted">如果卡密已经绑定了账号，只需要等她登录，不用重新生成。</p><div class="actions"><button data-close class="secondary">取消</button><button id="confirm-card-regen">重新生成</button></div>`;d.showModal();$('#confirm-card-regen').onclick=async()=>{try{await api('/api/platform',{action:'regenerate-card',id:t.id});d.close();await render();toast('新卡密已生成，12 小时内有效')}catch(err){toast(err.message)}};return}if(b.dataset.schoolReset){const a=x.account||{};if(!x.owner_id||!a.username||!x.reset_count){toast('请刷新圈子列表后重新确认');return}d.innerHTML=`<h2>重置登录密码</h2><p>${esc(x.name)}</p><p>账号 <b>${esc(a.username||'')}</b> 管理 <b>${Number(x.reset_count)}</b> 个圈子。本次重置将影响该账号名下全部圈子。</p><p>将生成一个随机临时密码，他下次登录时必须先改成自己的密码。</p><p class="muted">同时会让这个账号已经登录的设备全部下线，需要重新登录。</p><div class="actions"><button data-close class="secondary">取消</button><button id="confirm-school-reset">确认重置</button></div>`;d.showModal();$('#confirm-school-reset').onclick=async(ev)=>{const btn=ev.currentTarget;btn.disabled=true;try{const r=await api('/api/platform',{action:'reset-password',id:x.id,expected_owner:x.owner_id,expected_username:a.username,expected_count:x.reset_count});d.close();await render();window.prompt('请安全转交临时密码',r.temporary_password);toast('已重置'+(r.dropped?'，'+r.dropped+' 个会话已下线':''))}catch(err){toast(err.message)}finally{btn.disabled=false}};return}if(b.dataset.schoolToggle){d.innerHTML=`<h2>${x.suspended?'恢复':'停用'}圈子后台</h2><p>${esc(x.name)}</p><p>${x.suspended?'恢复后将继续检查服务有效期。':'停用后立即停止该圈子的执行功能，仍可查看后台。'}</p><div class="actions"><button data-close class="secondary">取消</button><button id="confirm-school-toggle">确认${x.suspended?'恢复':'停用'}</button></div>`;d.showModal();$('#confirm-school-toggle').onclick=async()=>{try{await api('/api/platform',{action:x.suspended?'resume':'pause',id:x.id});d.close();await render()}catch(err){toast(err.message)}};return}const create=b.hasAttribute('data-school-create'),extend=Boolean(b.dataset.schoolExtend);d.innerHTML=`<h2>${create?'添加圈子':extend?(x.access.state==='pending'?'设置有效天数':'延长有效期'):'修改圈子资料'}</h2><form id="school-editor">${extend?`<p>${esc(x.name)}</p>`:input('圈子显示名称','name',x?.name||'')}${extend?'':area('联系方式','note',x?.note||'')}${create||extend?input('有效天数','days',14,'number'):''}${create?note('当前仅登记圈子，正式开放后可发送开通信息。'):extend?note(x.access.state==='pending'?'还没激活，天数按开通日起算，改这里等于改这套期限。':'按原到期日顺延。'):''}${create?note('新圈子不继承其他圈子的账号、资料、规则或模型密钥。'):''}<div class="actions"><button type="button" data-close class="secondary">取消</button><button>${create?'登记圈子':extend?'确认延长':'保存修改'}</button></div></form>`;d.showModal();$('#school-editor').onsubmit=async ev=>{ev.preventDefault();const submit=ev.target.querySelector('button:not([type])');submit.disabled=true;try{const v=Object.fromEntries(new FormData(ev.target));if(v.days!==undefined)v.days=Number(v.days);await api('/api/platform',{...v,action:create?'create':extend?'extend':'update',id:x?.id});d.close();await render();toast(create?'圈子已登记':'总后台设置已保存')}catch(err){toast(err.message)}finally{submit.disabled=false}}}catch(err){toast(err.message)}finally{b.disabled=false}});
+// All native dialogs share the same backdrop-close behavior.
+{const dialog=document.querySelector('#dialog');let beganOutside=false;const outside=e=>{const r=dialog.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};dialog.addEventListener('pointerdown',e=>{beganOutside=e.target===dialog&&outside(e)});dialog.addEventListener('click',e=>{if(beganOutside&&e.target===dialog&&outside(e))dialog.close();beganOutside=false});dialog.addEventListener('close',()=>{beganOutside=false})}
+if(localStorage.getItem('night')==='true')document.body.classList.add('night');
+$('#theme').innerHTML=themeIcon();
+$('#theme').onclick=()=>{document.body.classList.toggle('night');localStorage.setItem('night',document.body.classList.contains('night'));$('#theme').innerHTML=themeIcon()};
+$('#collapse').onclick=()=>{fold=!fold;localStorage.setItem('sidebar-fold',fold?'1':'0');nav()};
+{const dialog=document.querySelector('#dialog');const wrap=()=>{if(dialog.children.length===1&&dialog.firstElementChild.classList.contains('dialog-body'))return;if(!dialog.childNodes.length)return;const body=document.createElement('div');body.className='dialog-body';body.append(...Array.from(dialog.childNodes));dialog.append(body)};new MutationObserver(wrap).observe(dialog,{childList:true});wrap()}
+render();
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-school-switch]');if(!b)return;b.disabled=true;try{const x=managedSchools.find(s=>s.id===b.dataset.schoolSwitch);if(!x)throw Error('圈子不存在');const on=!x.switch_access;const d=$('#dialog');d.innerHTML=`<h2>${on?'打通':'取消打通'}单校切换权限</h2><p>${esc(x.name)}</p><p class="muted">${on?'要求狐友和频道两套账号都存在且账号一致；U 门户会再次核验。打通后这个学校就能登录 U 门户，单校右下角会出现切换按钮。':'取消打通后，这个学校将无法登录 U 门户，右下角切换按钮也会隐藏。'}</p><div class="actions"><button type="button" data-close class="secondary">取消</button><button id="confirm-school-switch">确认${on?'打通':'取消打通'}</button></div>`;d.showModal();$('#confirm-school-switch').onclick=async()=>{try{await api('/api/platform',{action:'switch_access',id:x.id,enabled:on});d.close();await render();toast(on?'已开通单校切换':'已关闭单校切换')}catch(err){toast(err.message)}};}catch(err){toast(err.message);b.disabled=false;}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-school-beta]');if(!b)return;b.disabled=true;try{if(systemRole!=='super_admin')throw Error('仅超级管理员可操作');const on=b.dataset.beta==='1';await api('/api/platform',{action:'beta',id:b.dataset.schoolBeta,beta:on?1:0});toast(on?'已开通测试版':'已关闭测试版');await render();}catch(err){toast(err.message||'操作失败');b.disabled=false;}});
+document.addEventListener('click',async e=>{const b=e.target.closest('#notice-send');if(!b)return;b.disabled=true;try{const title=($('#notice-title')||{}).value||'',text=($('#notice-body')||{}).value||'',scope=($('#notice-scope')||{}).value||'all';if(!title.trim())throw Error('请填写标题');await api('/api/platform',{action:'notice-send',scope,title,body:text});await render();toast('已发送')}catch(err){toast(err.message)}finally{b.disabled=false}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-release-push]');if(!b)return;b.disabled=true;try{if(systemRole!=='super_admin')throw Error('仅超级管理员可操作');const scope=b.dataset.releasePush,ver=b.dataset.releaseVersion||'';const who=scope==='beta'?'已开通测试的圈子':'全部圈子';const d=$('#dialog');d.innerHTML=`<h2>${scope==='beta'?'推送到测试圈子':'推送到全部圈子'}</h2><p>把线上版本 <b>${esc(ver)}</b> 推给${who}。</p><p class="muted">只改「这个圈子用哪个版本」，不会动它们自己的账号、素材、发帖规则和时间设置。</p><label>更新说明<textarea autocomplete="off" id="push-note" placeholder="会作为一条站内信发给这些圈子，可以不填"></textarea></label><div class="actions"><button data-close class="secondary">取消</button><button id="confirm-release-push">确认推送</button></div>`;d.showModal();$('#confirm-release-push').onclick=async()=>{try{const r=await api('/api/platform',{action:'release-push',scope,note:($('#push-note')||{}).value||''});d.close();await render();toast('已推送给 '+r.pushed+' 个圈子（'+r.version+'）'+(r.notices?'，站内信已发':''))}catch(err){toast(err.message)}};}catch(err){toast(err.message||'操作失败')}finally{b.disabled=false}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-school-archive],[data-school-restore],[data-school-delete],[data-school-unbind]');if(!b)return;b.disabled=true;try{if(systemRole!=='super_admin')throw Error('仅超级管理员可操作');const d=$('#dialog');if(b.dataset.schoolUnbind){const x=managedSchools.find(s=>s.id===b.dataset.schoolUnbind)||{};d.innerHTML=`<h2>解绑圈子</h2><p>${esc(x.name||'')}</p><p>解绑后这所学校不再管理当前圈子，圈主下次扫码可以绑到别的圈子。</p><p class="muted">有效期、素材、帖子都不动。</p><div class="actions"><button data-close class="secondary">取消</button><button id="confirm-unbind">确认解绑</button></div>`;d.showModal();$('#confirm-unbind').onclick=async()=>{try{await api('/api/platform',{action:'unbind',id:x.id});d.close();await render();toast('已解绑')}catch(err){toast(err.message)}};return}if(b.dataset.schoolArchive){const x=managedSchools.find(s=>s.id===b.dataset.schoolArchive)||{};d.innerHTML=`<h2>归档圈子</h2><p>${esc(x.name||'')}</p><p>归档后从圈子列表里移出，后台立即停用，卡密和账号都进不去。</p><p class="muted">归档不动数据，随时能恢复。</p><div class="actions"><button data-close class="secondary">取消</button><button id="confirm-archive">确认归档</button></div>`;d.showModal();$('#confirm-archive').onclick=async()=>{try{await api('/api/platform',{action:'archive',id:x.id});d.close();await render();toast('已归档')}catch(err){toast(err.message)}};return}if(b.dataset.schoolRestore){const x=archivedSchools.find(s=>s.id===b.dataset.schoolRestore)||{};d.innerHTML=`<h2>恢复圈子</h2><p>${esc(x.name||'')}</p><p>恢复后回到圈子列表，能不能用还是按原来的有效期算。</p><div class="actions"><button data-close class="secondary">取消</button><button id="confirm-restore">确认恢复</button></div>`;d.showModal();$('#confirm-restore').onclick=async()=>{try{await api('/api/platform',{action:'unarchive',id:x.id});d.close();await render();toast('已恢复')}catch(err){toast(err.message)}};return}const x=archivedSchools.find(s=>s.id===b.dataset.schoolDelete)||{};d.innerHTML=`<h2>删除圈子</h2><p>${esc(x.name||'')}</p><p>账号、卡密、登录会话、有效期记录、圈子绑定全部清除，删掉就找不回来了。</p><div class="actions"><button data-close class="secondary">取消</button><button class="danger" id="confirm-delete">彻底删除</button></div>`;d.showModal();$('#confirm-delete').onclick=async()=>{try{await api('/api/platform',{action:'delete',id:x.id});d.close();await render();toast('已删除')}catch(err){toast(err.message)}};}catch(err){toast(err.message);b.disabled=false;}});
+
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-school-promote]');if(!b)return;b.disabled=true;try{if(systemRole!=='super_admin')throw Error('仅超级管理员可操作');const x=managedSchools.find(s=>s.id===b.dataset.schoolPromote)||{};const d=$('#dialog');d.innerHTML=`<h2>转为正式</h2><p>${esc(x.name||'')}</p><p class="muted">只改转正状态，不增加体验时长、不改有效期；1.0 后只允许付费转正。</p><div class="actions"><button data-close class="secondary">取消</button><button id="confirm-promote">确认转正</button></div>`;d.showModal();$('#confirm-promote').onclick=async()=>{try{await api('/api/platform',{action:'promote',id:x.id});d.close();await render();toast('已转为正式')}catch(err){toast(err.message)}};}catch(err){toast(err.message||'操作失败');b.disabled=false;}});
+
+let dashboardLinks={},schoolViewIds=null,schoolViewLabel='',userItems=[],userQuery='',userFilter='all';
+const userStates={active:'在用',mixed:'混合状态',suspended:'全部停用',expired:'全部过期',pending:'待激活',archived:'全部归档',unconfigured:'待完善'};
+function filterUsers(){
+ const q=($('#user-search')?.value||'').trim().toLocaleLowerCase();userQuery=$('#user-search')?.value||'';
+ userFilter=$('#user-filter')?.value||'all';let n=0;
+ document.querySelectorAll('[data-user-row]').forEach(row=>{
+  const u=userItems.find(x=>x.id===row.dataset.userRow);
+  const text=[u.username,...u.contacts,...u.schools.map(s=>s.name)].join(' ').toLocaleLowerCase();
+  row.hidden=!text.includes(q)||(userFilter==='trial'&&!u.schools.some(s=>s.experience))||(userFilter==='same'&&!u.same_contacts.length);
+  if(!row.hidden)n++;
+ });const empty=$('#user-empty');if(empty)empty.hidden=n>0;
+}
+document.addEventListener('input',e=>{if(e.target.id==='user-search')filterUsers()});
+document.addEventListener('change',e=>{if(e.target.id==='user-filter')filterUsers()});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-insight],[data-open-users],[data-open-schools],[data-user-detail],[data-user-schools],[data-school-filter-clear]');
+ if(!b)return;
+ if(b.hasAttribute('data-user-detail')){
+  const u=userItems.find(x=>x.id===b.dataset.userDetail);if(!u)return;
+  const d=$('#dialog');d.classList.add('user-detail-dialog');d.addEventListener('close',()=>d.classList.remove('user-detail-dialog'),{once:true});
+  d.innerHTML='<div class="user-detail-head"><h2 class="'+(u.paid_count?'paid':'')+'">'+esc(u.username)+'</h2><button type="button" class="school-close-x" data-close aria-label="关闭">×</button></div><p class="muted">'+u.contacts.map(esc).join(' / ')+'</p>'+(u.paid_count?'<p class="user-billing-line">付费 '+u.paid_count+' 个'+(u.plans.length?' · '+u.plans.join(' / '):'')+'</p>':'')+'<div class="user-detail-list">'+u.schools.map(s=>'<div><span><b'+(s.paid?' class="paid"':'')+'>'+esc(s.name)+'</b><small>'+esc(({active:'有效',suspended:'已停用',expired:'已过期',pending:'待激活',archived:'已归档',unconfigured:'待完善'})[s.state]||s.state)+(s.experience?' · 体验':'')+'</small></span><span>'+(s.expires?'至 '+day(s.expires-1):'—')+'</span></div>').join('')+'</div><div class="actions"><button data-user-billing="'+esc(u.username)+'">设置付费</button>'+(u.schools.some(s=>s.state!=='archived')?'<button data-user-schools="'+esc(u.id)+'">查看圈子</button>':'')+'</div>';d.showModal();return;
+ }
+ if(b.hasAttribute('data-user-schools')){
+  const u=userItems.find(x=>x.id===b.dataset.userSchools);if(!u)return;
+  schoolViewIds=u.schools.filter(s=>s.state!=='archived').map(s=>s.id);schoolViewLabel=u.username+' 名下圈子';$('#dialog').close();page='圈子管理';render();return;
+ }
+ if(b.hasAttribute('data-insight')){
+  const target=dashboardLinks[b.dataset.insight];if(!target)return;
+  schoolViewIds=target.ids;schoolViewLabel=target.label;page='圈子管理';render();return;
+ }
+ if(b.hasAttribute('data-open-users')){userFilter=b.dataset.userTrial?'trial':'all';page='用户';render();return}
+ if(b.hasAttribute('data-open-schools')||b.hasAttribute('data-school-filter-clear')){schoolViewIds=null;schoolViewLabel='';page='圈子管理';render()}
+});
+setInterval(()=>{if(page==='数据看板'&&!document.hidden&&!document.querySelector('dialog[open]'))render()},60000);
+
+</script><script>
+function _schoolDetailStatus(x){return x.lifecycle_label||(x.suspended?'已停用':x.access.state==='pending'?'待激活':x.access.active?'有效':'已过期')}
+function _schoolDetailHtml(x){
+ const acct=x.account||{},act=x.activation||{},access=x.access||{};
+ const paidText=x.paid?'已付费'+(x.plan?' · '+esc(x.plan):''):'未付费';
+ const support=x.support||{};
+ const supportText=support.active?'已标记'+(support.source==='purchase'?'（购买）':'（人工）'):(support.used?'已取消':'未使用');
+ return `<div class="school-detail">
+ <div class="school-detail-head"><div><h2 class="${x.paid?'paid':''}">${esc(x.name)}</h2>${x.experience?'<span class="badge badge-trial">体验</span>':''}${support.active?'<span class="badge status-wait">扶持中</span>':(support.used?'<span class="badge status-bad">扶持已取消</span>':'')}</div><button class="secondary" data-close>关闭</button></div>
+ <div class="school-detail-section"><h3>基本信息</h3><div class="school-detail-grid">
+ <div><span>登录账号</span><b class="account-row">${acct.username?`<button type="button" class="account-link" data-open-user="${esc(acct.username)}">${esc(acct.username)}</button><button type="button" class="copy-value account-copy" data-copy-value="${esc(acct.username)}" title="复制登录账号" aria-label="复制登录账号">${svg('M9 9h12v12H9z M15 9V3H3v12h6')}</button>`:'<span class="muted">未注册</span>'}</b></div>
+ <div><span>卡密</span><b>${act.code?copyValue(act.code,'卡密'):'—'}</b></div>
+ <div><span>水印编号</span><b>${act.tracking?copyValue(act.tracking,'水印编号'):'—'}</b></div>
+ <div><span>有效期</span><b>${access.starts?day(access.starts)+' 至 '+day(access.expires-1):'—'}</b></div>
+ <div><span>付费状态</span><b class="paid-line"><span class="${x.paid?'paid':''}" id="paid-value">${paidText}</span><button type="button" class="linkbtn" id="paid-edit" aria-expanded="false" aria-controls="paid-editor">修改</button></b></div>
+ <div><span>工具状态</span><b>${esc(x.lifecycle_label||'—')}</b></div>
+ <div><span>平台额度</span><b>${(Number(x.credit_balance||0)/10000).toFixed(2)} 元${x.self_model?' · 自配模型':''}</b></div>
+ <div><span>扶持资格</span><b>${supportText}</b></div>
+ <div><span>微信号 / 备注</span><b>${x.wechat||x.note?esc(x.wechat||x.note):'未填写'}</b></div>
+ </div></div>
+ <div class="school-detail-section paid-editor" id="paid-editor" hidden>
+  <div class="school-detail-actions">
+   <div class="paid-seg" role="group" aria-label="付费状态">
+    <button type="button" data-paid-choice="0" aria-pressed="${x.paid?'false':'true'}" class="${x.paid?'':'on'}">未付费</button>
+    <button type="button" data-paid-choice="1" aria-pressed="${x.paid?'true':'false'}" class="${x.paid?'on':''}">已付费</button>
+   </div>
+   <label class="paid-plan">套餐 <input autocomplete="off" id="billing-plan" type="text" maxlength="80" value="${esc(x.plan||'')}" placeholder="例如：一年"></label>
+   <button type="button" data-billing-save data-id="${x.id}">保存</button>
+   <button type="button" class="secondary" id="paid-cancel">取消</button>
+   <input type="checkbox" id="billing-paid" ${x.paid?'checked':''} hidden>
+  </div>
+ </div>
+ <div class="school-detail-section"><h3>操作</h3><div class="school-detail-actions">
+ <button class="secondary" data-school-edit="${x.id}">修改资料</button>
+ <button class="secondary" data-school-extend="${x.id}">延长有效期</button>
+ <button class="secondary" data-school-toggle="${x.id}">${x.suspended?'恢复':'停用'}</button>
+ <button class="secondary" data-support-mark="${x.id}" ${support.active?'hidden':''}>标记扶持</button>
+ <button class="secondary" data-support-revoke="${x.id}" ${support.active?'':'hidden'}>取消扶持</button>
+ <button class="danger" data-support-stop="${x.id}" ${support.active?'':'hidden'}>取消并停机</button>
+ <button class="secondary" data-school-switch="${x.id}">${x.switch_access?'已打通':'打通'}</button>
+ ${acct.username?`<button class="secondary" data-school-reset="${x.id}">重置密码</button>`:''}
+ ${x.experience?`<button data-school-promote="${x.id}">转为正式</button>`:''}
+ <button class="secondary" data-school-unbind="${x.id}">解绑</button>\n <button class="secondary" data-school-archive="${x.id}">归档</button>
+ </div></div></div>`;
+}
+
+function _openSchoolDetail(id){
+ const x=managedSchools.find(s=>s.id===id);if(!x)return;
+ const d=$('#dialog');d.classList.add('school-detail-dialog');d.addEventListener('close',()=>d.classList.remove('school-detail-dialog'),{once:true});d.innerHTML=_schoolDetailHtml(x);d.showModal();
+}
+document.addEventListener('click',e=>{
+ const card=e.target.closest('[data-school-detail]');if(!card)return;
+ if(card.classList.contains('school-card') && e.target.closest('button,a,input,select,textarea,form'))return;
+ const id=card.dataset.schoolDetail;if(!id)return;
+ _openSchoolDetail(id);
+});
+document.addEventListener('click',e=>{
+ const account=e.target.closest('[data-open-user]');
+ if(account){
+  e.preventDefault();e.stopPropagation();
+  const username=account.dataset.openUser||'';
+  if(!username)return;
+  userQuery=username;userFilter='all';page='用户';
+  const d=$('#dialog');if(d&&d.open)d.close();
+  render();
+  return;
+ }
+ const edit=e.target.closest('#paid-edit');
+ if(edit){
+  const ed=$('#paid-editor');if(ed){ed.hidden=!ed.hidden;edit.setAttribute('aria-expanded',ed.hidden?'false':'true');}
+  return;
+ }
+ const seg=e.target.closest('[data-paid-choice]');
+ if(seg){
+  const on=seg.dataset.paidChoice==='1';
+  const cb=$('#billing-paid');if(cb)cb.checked=on;
+  document.querySelectorAll('[data-paid-choice]').forEach(b=>{
+   const active=b.dataset.paidChoice===(on?'1':'0');
+   b.classList.toggle('on',active);
+   b.setAttribute('aria-pressed',active?'true':'false');
+  });
+  return;
+ }
+ const cancel=e.target.closest('#paid-cancel');
+ if(cancel){
+  const ed=$('#paid-editor');if(ed)ed.hidden=true;
+  const editBtn=$('#paid-edit');if(editBtn)editBtn.setAttribute('aria-expanded','false');
+ }
+});
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('[data-billing-save]');if(!b)return;
+ b.disabled=true;
+ try{
+  const paid=!!($('#billing-paid')&&$('#billing-paid').checked);
+  const plan=($('#billing-plan')&&$('#billing-plan').value||'').trim();
+  const op_id=b.dataset.opId||(b.dataset.opId='bs_'+Date.now()+'_'+Math.random().toString(36).slice(2,8));
+  const r=await api('/api/platform',{action:'billing-set',id:b.dataset.id,paid,plan,op_id});
+  delete b.dataset.opId;
+  const x=managedSchools.find(s=>s.id===b.dataset.id);
+  if(x){x.paid=!!r.billing.paid;x.plan=r.billing.plan;x.experience=x.experience&&!x.paid;}
+  $('#dialog').close();await render();toast('付费设置已保存');
+ }catch(err){toast(err.message||'保存失败');b.disabled=false;}
+});
+</script>
+
+<script>
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-user-billing]');if(!b)return;
+ const u=userItems.find(x=>x.username===b.dataset.userBilling);if(!u)return;
+ const live=u.schools.filter(s=>s.state!=='archived');
+ const d=$('#dialog');d.classList.add('user-detail-dialog');d.addEventListener('close',()=>d.classList.remove('user-detail-dialog'),{once:true});
+ d.innerHTML='<h2>设置付费</h2><p class="muted">'+esc(u.username)+' · 勾选已付费的圈子</p><label>套餐<input autocomplete="off" id="user-billing-plan" type="text" maxlength="80" value="'+esc(u.plans[0]||'')+'" placeholder="例如：一年"></label><div class="billing-user-list">'+live.map(s=>'<label><input type="checkbox" value="'+esc(s.id)+'" '+(s.paid?'checked':'')+'> '+esc(s.name)+(s.experience?'（体验）':'')+'</label>').join('')+'</div><p class="muted">只记录套餐文本，不记录金额和付费时间；未勾选的圈子保持未付费。</p><div class="actions"><button data-close class="secondary">取消</button><button id="user-billing-save">保存</button></div>';
+ d.showModal();
+ $('#user-billing-save').onclick=async()=>{
+  const plan=($('#user-billing-plan')||{}).value||'';
+  const schools=[...d.querySelectorAll('.billing-user-list input:checked')].map(x=>x.value);
+  try{await api('/api/platform',{action:'billing-user-set',account:u.username,plan,schools});d.close();await render();toast('付费设置已保存')}catch(err){toast(err.message||'保存失败')}
+ };
+});
+</script>
+<style>
+/* Compact school cards */
+.school-card.compact{position:relative;padding:14px 16px;min-height:0;cursor:pointer;overflow:hidden}
+.school-card.compact .school-card-head{display:flex;align-items:center;gap:8px;margin:0;padding-right:0;min-width:0}
+.school-card.compact .school-card-head .school-name{flex:0 1 auto;min-width:0;font-size:15px;color:#2f362d;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.school-card.compact.paid .school-name{color:#b8860b!important}
+.school-card.compact .school-card-head .user-no{margin-left:auto;flex:0 0 28px;width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-family:Georgia,"Times New Roman","Songti SC",serif;font-weight:700;font-size:16px;line-height:1;font-variant-numeric:lining-nums tabular-nums;letter-spacing:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.45),0 1px 2px rgba(0,0,0,.12);position:static!important;top:auto!important;right:auto!important}
+.school-card.compact .school-card-head .user-no.gold{background:linear-gradient(145deg,#f7df8a,#d8ad38);color:#5c4300;border:1px solid #c59a2c}
+.school-card.compact .school-card-head .user-no.silver{background:linear-gradient(145deg,#f1f3ef,#c7cec6);color:#4f5c52;border:1px solid #b5bdb4}
+.school-card.compact .school-mini{display:flex;align-items:center;gap:8px;margin-top:8px;min-height:20px;flex-wrap:wrap}
+
+/* Wide, no-scroll detail dialog */
+#dialog.school-detail-dialog{width:min(980px,94vw)!important;max-width:94vw!important;max-height:92vh!important;overflow:hidden!important;padding:26px 30px!important;box-sizing:border-box!important}
+.school-detail-head{display:flex!important;justify-content:space-between!important;align-items:flex-start!important;gap:16px!important}
+.school-detail-head h2{margin:0 0 6px!important;line-height:1.2!important}
+.school-detail-head .secondary{flex:0 0 auto!important}
+#dialog.school-detail-dialog .school-detail{max-height:none!important;overflow:visible!important;padding-right:0!important}
+.school-detail-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px 28px!important}
+.school-detail-grid>div{display:flex!important;flex-direction:column!important;gap:3px!important;min-width:0!important}
+.school-detail-grid span{font-size:12px!important;color:#818a77!important}
+.school-detail-grid b{font-weight:600!important;overflow-wrap:anywhere!important}
+.school-detail-section{margin-top:14px!important;border-top:1px solid #e8ebdf!important;padding-top:12px!important}
+.billing-form{display:flex!important;align-items:center!important;gap:12px!important;flex-wrap:nowrap!important}
+.billing-form label{display:flex!important;align-items:center!important;gap:6px!important;margin:0!important;white-space:nowrap!important}
+.billing-form input[type=text]{width:180px!important;min-width:0!important}
+.school-detail-actions{display:flex!important;flex-wrap:wrap!important;gap:8px!important}
+
+/* User billing */
+.user-name.paid{color:#b8860b!important}
+.user-detail-list b.paid{color:#b8860b!important}
+.user-billing-line{margin:6px 0!important;color:#6b5a2e!important;font-size:13px!important}
+.billing-user-list{display:flex!important;flex-direction:column!important;gap:8px!important;max-height:36vh!important;overflow:auto!important;margin:10px 0!important}
+.billing-user-list label{display:flex!important;align-items:center!important;gap:8px!important;margin:0!important}
+
+@media(max-width:760px){
+ #dialog.school-detail-dialog{width:94vw!important;padding:18px!important;max-height:94vh!important;overflow:auto!important}
+ .school-detail-grid{grid-template-columns:1fr!important}
+ .billing-form{flex-wrap:wrap!important}
+}
+</style>
+
+<style>
+.school-card.compact .school-card-head{padding-right:52px!important;overflow:visible!important}
+.school-name-wrap{position:relative!important;display:inline-flex!important;align-items:center!important;min-width:0!important;max-width:calc(100% - 6px)!important}
+.school-name-wrap .school-name{min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+.school-card.compact .school-card-head .user-no{position:absolute!important;top:-7px!important;right:-11px!important;left:auto!important;margin:0!important;width:16px!important;height:16px!important;flex:none!important;font-size:10px!important;line-height:1!important;border-radius:50%!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;font-family:Georgia,"Times New Roman","Songti SC",serif!important;font-weight:700!important;font-variant-numeric:lining-nums tabular-nums!important;box-shadow:0 1px 2px rgba(0,0,0,.18)!important;z-index:2!important}
+.school-card.compact .school-card-head .user-no.gold{background:linear-gradient(145deg,#f7df8a,#d8ad38)!important;color:#5c4300!important;border:1px solid #c59a2c!important}
+.school-card.compact .school-card-head .user-no.silver{background:linear-gradient(145deg,#f1f3ef,#c7cec6)!important;color:#4f5c52!important;border:1px solid #b5bdb4!important}
+.school-card.compact>.online{position:absolute!important;top:12px!important;right:12px!important;margin:0!important;z-index:3!important;display:inline-flex!important}
+.school-card.compact .school-mini{margin-top:8px!important}
+</style>
+<style id="page-head-sticky">
+.page-head{position:sticky;z-index:60;background:#fbfcf8;box-shadow:0 1px 0 #e7e9df}
+.page-head h2{margin:0}
+</style>
+<style id="hide-school-no">.school-no{display:none!important}</style><style id="school-channel-cards">
+.school-card.channel-style{padding:18px 20px!important;border-radius:14px!important;gap:12px;display:flex;flex-direction:column;min-height:0}
+.school-card.channel-style .school-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:0;padding:0!important;min-width:0;flex-wrap:wrap}
+.school-card.channel-style .school-card-head .school-name{font-size:16px;font-weight:600;line-height:1.4;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.school-card.channel-style .school-card-head .badge-trial{margin-left:0!important}
+.school-card.channel-style .school-card-head .school-status{margin-left:auto}
+.school-card.channel-style .school-state{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:12.5px;color:#8a927f}
+.school-card.channel-style .school-state i{width:6px;height:6px;border-radius:50%;background:#c9c8c0;display:inline-block}
+.school-card.channel-style .school-state.ok{color:#2c8a57}
+.school-card.channel-style .school-state.ok i{background:#2c8a57}
+.school-card.channel-style .school-state.warn{color:#a9701a}
+.school-card.channel-style .school-state.warn i{background:#e0a33a}
+.school-card.channel-style .school-rows{display:flex;flex-direction:column;gap:8px;padding-top:2px}
+.school-card.channel-style .school-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;min-height:22px}
+.school-card.channel-style .school-row .k{color:#8a927f;min-width:60px}
+.school-card.channel-style .school-row .v{color:#2f362d;word-break:break-all}
+.school-card.channel-style .school-dates{margin:0;background:#f7f8f3;border:0;border-radius:10px;padding:8px 12px;font-size:12.5px;color:#5f6655}
+.school-card.channel-style .school-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:auto;padding-top:4px}
+.school-card.channel-style .school-actions button{flex:1 1 0;min-width:0;min-height:34px;padding:6px 4px;font-size:12.5px;border-radius:9px}
+.night .school-card.channel-style .school-state{color:#a0aa9b}
+.night .school-card.channel-style .school-row .k{color:#a0aa9b}
+.night .school-card.channel-style .school-row .v{color:#e3e7de}
+.night .school-card.channel-style .school-dates{background:#292f2e;color:#c0c7b9}
+.school-card.channel-style .school-online{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;white-space:nowrap;color:#2c8a57}
+.school-card.channel-style .school-online i{width:6px;height:6px;border-radius:50%;background:currentColor;display:inline-block;flex:0 0 auto}
+.school-card.channel-style .school-online.on{color:#2c8a57}
+.school-card.channel-style .school-online.off{color:#c0392b}
+.night .school-card.channel-style .school-online.on{color:#7fbf8f}
+.night .school-card.channel-style .school-online.off{color:#ff9a86}
+</style><style id="school-detail-compact">
+#dialog.school-detail-dialog .school-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+#dialog.school-detail-dialog .account-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#dialog.school-detail-dialog .account-link{border:0;background:transparent;color:#232a24;font:inherit;font-size:13px;font-weight:600;padding:0;cursor:pointer;text-decoration:underline;text-decoration-color:#d3b84e;text-underline-offset:2px}
+#dialog.school-detail-dialog .account-link:hover{color:#2c8a57}
+#dialog.school-detail-dialog .account-copy{margin-left:0}
+#dialog.school-detail-dialog .paid-line{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#dialog.school-detail-dialog .paid-line .paid{color:#b8860b;font-weight:600}
+#dialog.school-detail-dialog .linkbtn{border:0;background:transparent;color:#2c8a57;font:inherit;font-size:12px;padding:1px 4px;margin-left:2px;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+#dialog.school-detail-dialog .paid-editor{padding-top:12px}
+#dialog.school-detail-dialog .paid-editor[hidden]{display:none}
+#dialog.school-detail-dialog .paid-seg{display:inline-flex;padding:2px;border:1px solid #e4e8da;border-radius:10px;background:#f7f8f3;gap:2px}
+#dialog.school-detail-dialog .paid-seg button{border:0;background:transparent;color:#7b8472;font:inherit;font-size:12px;min-height:30px;padding:5px 14px;border-radius:8px;cursor:pointer}
+#dialog.school-detail-dialog .paid-seg button.on{background:#fff;color:#232a24;box-shadow:0 1px 2px rgba(0,0,0,.08);font-weight:600}
+#dialog.school-detail-dialog .paid-plan{display:flex;align-items:center;gap:8px;color:#7b8472;font-size:12px}
+#dialog.school-detail-dialog .paid-plan input{height:30px;width:150px;padding:0 9px;border:1px solid #e4e8da;border-radius:8px;background:#fff;color:#232a24;font:inherit;font-size:12.5px}
+#dialog.school-detail-dialog .paid-editor .school-detail-actions{align-items:center}
+.night #dialog.school-detail-dialog .account-link{color:#e4e7e1}
+.night #dialog.school-detail-dialog .account-copy{border-color:#46504b;background:#242a2c;color:#a0aa9b}
+.night #dialog.school-detail-dialog .linkbtn{color:#a9c48b}
+.night #dialog.school-detail-dialog .paid-line .paid{color:#e4c45a}
+.night #dialog.school-detail-dialog .paid-seg{background:#1d2325;border-color:#46504b}
+.night #dialog.school-detail-dialog .paid-seg button.on{background:#242a2c;color:#e4e7e1}
+@media(max-width:760px){#dialog.school-detail-dialog .school-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:520px){#dialog.school-detail-dialog .school-detail-grid{grid-template-columns:1fr!important}}
+</style>
+<script>
+document.addEventListener('click', async e=>{
+ const mark=e.target.closest('[data-support-mark]');
+ const revoke=e.target.closest('[data-support-revoke]');
+ const stop=e.target.closest('[data-support-stop]');
+ if(!mark&&!revoke&&!stop) return;
+ e.preventDefault();
+ const el=mark||revoke||stop;
+ const id=el.dataset.supportMark||el.dataset.supportRevoke||el.dataset.supportStop;
+ if(stop && !confirm('取消扶持资格并立即停机？停机后将停止该圈子的全部执行功能，且不退费用。')) return;
+ try{
+  const body={action:mark?'support-mark':'support-revoke',id:id};
+  if(stop) body.suspend=true;
+  const r=await api('/api/platform',body);
+  const x=managedSchools.find(s=>s.id===id);
+  if(x) x.support=r.support;
+  const d=$('#dialog'); if(d&&d.open) d.close();
+  await render();
+  toast(mark?'已标记扶持资格':(stop?'已取消扶持并停机':'已取消扶持资格'));
+ }catch(err){toast(err.message||'操作失败')}
+});
+</script>
+</html>
+<script id="user-switch-script">
+(function(){
+  var state = {};           // username -> 是否已打通
+  var loaded = false;
+  function loadState(){
+    try{
+      api('/api/platform', {action:'users'}).then(function(d){
+        (d.items||[]).forEach(function(u){ state[u.username] = !!u.switch_access; });
+        loaded = true; paint();
+      }).catch(function(){ loaded = true; });
+    }catch(e){ loaded = true; }
+  }
+  function paint(){
+    var inp = document.getElementById('user-search');
+    if(inp) inp.removeAttribute('placeholder');
+    // 圈子管理里那个按圈子的打通按钮：隐藏（改由用户页按账号设）
+    document.querySelectorAll('[data-school-switch]').forEach(function(b){ b.style.display='none'; });
+    if(!loaded) return;
+    document.querySelectorAll('[data-user-row]').forEach(function(tr){
+      if(tr.querySelector('[data-user-switch]')) return;
+      var cell = tr.lastElementChild; if(!cell) return;
+      var nameEl = tr.querySelector('.user-name'); if(!nameEl) return;
+      var name = (nameEl.textContent||'').trim(); if(!name || state[name]===undefined) return;
+      var on = state[name];
+      var b = document.createElement('button');
+      b.className = 'secondary';
+      b.setAttribute('data-user-switch', name);
+      b.textContent = on ? '已打通' : '打通';
+      b.style.cssText = 'margin-left:6px;font-size:12px;padding:3px 8px';
+      b.onclick = async function(){
+        b.disabled = true;
+        try{
+          await api('/api/platform', {action:'user_switch', username:name, enabled:!on});
+          toast(on ? '已取消打通' : '已打通');
+          location.reload();
+        }catch(err){ toast(err.message); b.disabled = false; }
+      };
+      cell.appendChild(b);
+    });
+  }
+  loadState();
+  new MutationObserver(paint).observe(document.documentElement, {childList:true, subtree:true});
+  setInterval(paint, 1200);
+})();
+</script>
+
+<style id="up-style">
+.up-wrap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:2px 2px 14px}
+.up-card{background:#fff;border:1px solid #e7e9df;border-radius:14px;padding:10px 14px;cursor:pointer;
+  display:flex;flex-direction:column;gap:6px;transition:border-color .15s,box-shadow .15s}
+.up-card:hover{border-color:#d8dcc9;box-shadow:0 4px 14px rgba(35,42,36,.06)}
+.up-top{display:flex;align-items:center;gap:8px}
+.up-top .up-count{margin-left:auto;margin-right:6px}
+.up-name{font-weight:800;font-size:14.5px;color:#232a24;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.up-name.paid{color:#b8860b}
+.up-state{font-size:11px;padding:1px 8px;border-radius:999px;background:#e8f5e0;color:#3f7a2e;font-weight:700;flex:0 0 auto}
+.up-state.bad{background:#fdeceb;color:#b3402f}
+.up-meta{font-size:12px;color:#7d857e;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-height:16px}
+.up-foot{display:flex;align-items:center;justify-content:flex-end;margin-top:0}
+.up-count{font-size:12px;color:#5d665f;white-space:nowrap}
+.up-btn{border:1px solid #e4e8da;border-radius:999px;padding:4px 12px;font-size:12px;font-weight:700;cursor:pointer;background:#f5f7ef;color:#3d453f}
+.up-btn.on{background:#f6efd6;border-color:#e8ddb6;color:#6b5a22}
+.up-modal{position:fixed;inset:0;background:rgba(20,24,20,.45);z-index:9999;display:grid;place-items:center;padding:24px}
+.up-box{background:#fff;border-radius:18px;width:min(940px,94vw);max-height:86vh;display:flex;flex-direction:column;overflow:hidden}
+.up-hd{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #eef0e6}
+.up-hd h3{margin:0;font-size:17px}
+.up-close{border:0;background:#f3f4ec;border-radius:10px;width:32px;height:32px;cursor:pointer;display:grid;place-items:center;padding:0;line-height:1;color:#5d665f}
+.up-body{padding:6px 22px 22px;overflow:auto}
+.up-info{display:flex;gap:26px;flex-wrap:wrap;padding:14px 0 6px;font-size:13px;color:#5d665f}
+.up-info b{color:#232a24;font-weight:700}
+.up-table{width:100%;border-collapse:collapse;margin-top:12px;font-size:13px}
+.up-table th{text-align:left;color:#7d857e;font-weight:600;padding:8px 10px;border-bottom:1px solid #e7e9df}
+.up-table td{padding:10px;border-bottom:1px solid #f1f3ea}
+.up-badge{font-size:11.5px;padding:2px 8px;border-radius:999px;background:#edf4e6;color:#527446}
+.up-badge.bad{background:#fdeceb;color:#b3402f}
+.up-badge.wait{background:#fdf6e3;color:#9a7b1c}
+</style>
+<script id="up-script">
+(function(){
+  var OWN_DATA = null;
+  function ready(){ return document.getElementById('user-search') && document.querySelector('.users-table'); }
+  function esc(v){ return String(v==null?'':v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function fmt(ts){ if(!ts) return '从未登录'; var d=new Date(ts*1000); return (d.getMonth()+1)+'-'+d.getDate()+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+  function fmtDay(ts){ if(!ts) return '—'; var d=new Date(ts*1000); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  var STATE={active:'在用',expired:'已过期',suspended:'已停用',pending:'待开通',mixed:'部分到期',archived:'已归档',unconfigured:'未配置'};
+
+  function build(){
+    if(!ready()) return;
+    var table=document.querySelector('.users-table');
+    var panel=table.closest('.card') || table.parentNode.parentNode;
+    if(!panel || panel.querySelector('.up-wrap')) return;
+    table.style.display='none';
+    var pager=panel.querySelector('.pager'); if(pager) pager.style.display='none';
+    var wrap=document.createElement('div'); wrap.className='up-wrap'; wrap.id='up-wrap';
+    panel.appendChild(wrap);
+    var inp=document.getElementById('user-search');
+    if(inp){ inp.removeAttribute('placeholder'); inp.addEventListener('input', function(){ render(inp.value); }); }
+    load();
+  }
+
+  function load(){
+    api('/api/platform',{action:'users'}).then(function(d){ OWN_DATA=d.items||[]; render(''); })
+      .catch(function(e){ var w=document.getElementById('up-wrap'); if(w) w.textContent='加载失败：'+e.message; });
+  }
+
+  function render(q){
+    var wrap=document.getElementById('up-wrap'); if(!wrap||!OWN_DATA) return;
+    q=(q||'').trim().toLowerCase();
+    var list=OWN_DATA.filter(function(u){
+      if(!q) return true;
+      var hay=[u.username].concat(u.contacts||[]).concat((u.schools||[]).map(function(s){return s.name;})).join(' ').toLowerCase();
+      return hay.indexOf(q)>=0;
+    });
+    wrap.innerHTML=list.map(function(u){
+      var paid=(u.paid_count||0)>0;
+      var st=STATE[u.state]||u.state||'';
+      var bad=(u.state==='expired'||u.state==='suspended');
+      return '<div class="up-card" data-up="'+esc(u.username)+'">'
+        +'<div class="up-top"><span class="up-name'+(paid?' paid':'')+'">'+esc(u.username)+'</span>'
+        +'<span class="up-count">'+Number(u.school_count||0)+' 个圈子</span>'
+        +'<span class="up-state'+(bad?' bad':'')+'">'+esc(st)+'</span></div>'
+        +'<div class="up-meta"><span>'+((u.contacts||[]).length?esc((u.contacts||[]).join(' / ')):'无微信')+'</span></div>'
+        +'<div class="up-foot">'
+        +'<button class="up-btn'+(u.switch_access?' on':'')+'" data-up-switch="'+esc(u.username)+'" data-on="'+(u.switch_access?1:0)+'">'
+        +(u.switch_access?'已打通':'打通')+'</button></div></div>';
+    }).join('') || '<div style="color:#7d857e;font-size:13px;padding:10px">没有匹配的用户</div>';
+  }
+
+  function openDetail(name){
+    var u=OWN_DATA.filter(function(x){return x.username===name;})[0]; if(!u) return;
+    var paid=(u.paid_count||0)>0;
+    var m=document.createElement('div'); m.className='up-modal';
+    var rows=(u.schools||[]).map(function(s){
+      var cls=s.state==='active'?'up-badge':(s.state==='expired'||s.state==='suspended')?'up-badge bad':'up-badge wait';
+      return '<tr><td>'+esc(s.name)+'</td><td><span class="'+cls+'">'+esc(STATE[s.state]||s.state)+'</span></td>'
+        +'<td>'+fmtDay(s.expires)+'</td><td>'+(s.paid?'付费':(s.experience?'体验':'—'))+'</td></tr>';
+    }).join('');
+    m.innerHTML='<div class="up-box"><div class="up-hd"><h3>'+esc(u.username)+(paid?' <span style="font-size:12px;color:#b8860b">付费</span>':'')+'</h3>'
+      +'<button class="up-close" aria-label="关闭"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="#5d665f" stroke-width="1.7" stroke-linecap="round"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></div><div class="up-body">'
+      +'<div class="up-info"><span>微信号：<b>'+((u.contacts||[]).length?esc((u.contacts||[]).join(' / ')):'无')+'</b></span>'
+      +'<span>最近登录：<b>'+fmt(u.last_login)+'</b></span>'
+      +'<span>圈子数：<b>'+Number(u.school_count||0)+'</b></span>'
+      +'<span>切换权限：<b>'+(u.switch_access?'已打通':'未打通')+'</b></span></div>'
+      +'<table class="up-table"><thead><tr><th>圈子</th><th>状态</th><th>到期</th><th>类型</th></tr></thead><tbody>'+rows+'</tbody></table>'
+      +'</div></div>';
+    document.body.appendChild(m);
+    m.querySelector('.up-close').onclick=function(){m.remove();};
+    m.addEventListener('click',function(e){ if(e.target===m) m.remove(); });
+  }
+
+  document.addEventListener('click', async function(e){
+    var sw=e.target.closest('[data-up-switch]');
+    if(sw){
+      e.stopPropagation();
+      var name=sw.getAttribute('data-up-switch'), on=sw.getAttribute('data-on')==='1';
+      sw.disabled=true;
+      try{ await api('/api/platform',{action:'user_switch',username:name,enabled:!on});
+           sw.className='up-btn'+(!on?' on':''); sw.textContent=!on?'已打通':'打通';
+           sw.setAttribute('data-on', !on?'1':'0'); toast(!on?'已打通':'已取消打通'); }
+      catch(err){ toast(err.message); }
+      sw.disabled=false; return;
+    }
+    var card=e.target.closest('[data-up]');
+    if(card){ openDetail(card.getAttribute('data-up')); }
+  });
+
+  var mo=new MutationObserver(function(){ build(); });
+  mo.observe(document.documentElement,{childList:true,subtree:true});
+  if(document.readyState!=='loading') build(); else document.addEventListener('DOMContentLoaded',build);
+})();
+</script>
+
+<script id="head-stick-script">
+(function(){
+  function scroller(el){
+    var n=el.parentNode;
+    while(n && n!==document.body){
+      var st=getComputedStyle(n);
+      if(/(auto|scroll|overlay)/.test(st.overflowY) && n.scrollHeight>n.clientHeight) return n;
+      n=n.parentNode;
+    }
+    return null;
+  }
+  function pin(){
+    var bar=document.querySelector('.page-head');
+    if(!bar) return;
+    var sc=scroller(bar);
+    var base=sc?sc.getBoundingClientRect().top:0;
+    var off=Math.max(0, Math.round(bar.getBoundingClientRect().top-base));
+    if(bar.dataset.stickTop!==String(off)){
+      bar.style.position='sticky';
+      bar.style.top=off+'px';
+      bar.style.marginTop='0';
+      bar.dataset.stickTop=String(off);
+    }
+  }
+  window.addEventListener('resize',pin);
+  new MutationObserver(function(){ if(!document.querySelector('.page-head')) return; pin(); })
+    .observe(document.documentElement,{childList:true,subtree:true});
+  if(document.readyState!=='loading') pin(); else document.addEventListener('DOMContentLoaded',pin);
+})();
+</script>
+<style id="hide-user-no">
+.user-no{display:none!important;visibility:hidden!important}
+</style>
+
+<style id="platform-shared-ui">
+aside .theme{display:grid;place-items:center;width:30px;height:30px;min-width:30px;background:transparent;border:0;border-radius:50%}
+aside .theme svg{display:block;width:20px;height:20px}
+aside .theme:hover{background:#edeedc}
+.night aside .theme:hover{background:#3d4437}
+aside .support{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding-top:9px;border-top:1px solid #e3e6dc}
+aside .support :is(form button,.u-action){min-height:28px;padding:0 8px;border:0;border-radius:8px;background:#eef0e7;color:#4e5949;font-size:11px;text-decoration:none}
+.night aside .support{border-color:#40483c}
+.night aside .support :is(form button,.u-action){background:#374135;color:#e1e7d9}
+.di-top{align-items:stretch}
+.di-top .di-stat{justify-content:center;gap:8px;min-height:104px;padding:16px 18px;border-radius:14px}
+.di-top .di-stat span{font-size:13px}
+.di-top .di-stat strong{font-variant-numeric:tabular-nums}
+main :is(.card,.page-head){border-radius:14px}
+main .badge{border-radius:999px;line-height:1.3}
+main :is(button,a,input,select):focus-visible,dialog button:focus-visible{outline:2px solid #75876a;outline-offset:2px}
+dialog[open]{position:fixed;box-sizing:border-box;max-width:calc(100vw - 32px);max-height:min(88dvh,calc(100dvh - 32px));overscroll-behavior:contain;border-radius:18px}
+dialog::backdrop{background:rgb(25 34 23 / 40%)}
+.night dialog::backdrop{background:rgb(8 12 8 / 70%)}
+dialog button[data-close][hidden]{display:none!important}
+dialog .platform-close-x{position:sticky;top:0;z-index:5;float:right;display:grid;place-items:center;width:30px;height:30px;min-width:0;padding:0;border:0;background:transparent;color:#737c70;font:22px/1 system-ui;box-shadow:none}
+.night dialog .platform-close-x{color:#bdc7b8}
+
+aside .support > .u-as{width:100%;margin:0 0 8px}
+.night aside .support > .u-as{background:#30392e;border-color:#4c5747}
+</style>
+<script>
+(() => {
+ const dialog=document.getElementById('dialog');
+ if(!dialog)return;
+ const normalize=()=>{
+   if(!dialog.open || !dialog.childElementCount)return;
+   let x=dialog.querySelector('.platform-close-x');
+   if(!x){
+     x=document.createElement('button');
+     x.type='button';x.className='platform-close-x';x.setAttribute('aria-label','关闭');
+     x.textContent='×';x.addEventListener('click',()=>dialog.close());dialog.prepend(x);
+   }
+   dialog.querySelectorAll('button[data-close]').forEach(b=>{
+     if(/^(关闭|取消|×)$/.test(b.textContent.trim()))b.hidden=true;
+   });
+ };
+ new MutationObserver(normalize).observe(dialog,{childList:true,attributes:true,attributeFilter:['open']});
+ normalize();
+})();
+</script>
+<style id="shared-admin-ui-rules">
+/* Shared UI geometry for Fox and QQ Channel */
+:root{--ui-button-height:34px;--ui-row-button-height:28px;--ui-button-radius:8px;--ui-card-radius:14px;--ui-close-size:30px}
+.card{border-radius:var(--ui-card-radius)}
+:is(.actions,.form-foot)>button:is(.secondary,.danger,.primary):not(.mini):not([aria-label="关闭"]):not([role="switch"]){min-height:var(--ui-button-height);border-radius:var(--ui-button-radius)}
+button.school-close-x{width:var(--ui-close-size);height:var(--ui-close-size);border-radius:var(--ui-button-radius)}
+
+</style>
+
+<style id="admin-controls-v2">
+:root{--ui-control-height:34px;--ui-control-radius:8px;--ui-action-gap:8px;--ui-modal-radius:14px;--ui-section-gap:14px}
+main .page-head{min-height:46px;padding-block:6px;padding-inline:16px}
+:is(main,#dialog) :is(.actions,.form-foot,.brief-actions){gap:var(--ui-action-gap)}
+:is(main,#dialog) :is(.actions,.form-foot,.brief-actions)>button:not(.mini,.icon,.school-close-x,[aria-label="关闭"],[role="switch"]){min-height:var(--ui-control-height);padding-inline:12px;font-size:13px;border-radius:var(--ui-control-radius)}
+dialog#dialog{border-radius:var(--ui-modal-radius)}
+#dialog button.ui-title-close{width:30px;height:30px;padding:0;border:0;border-radius:8px;background:transparent;color:inherit;font-size:20px;line-height:1}
+#dialog button.ui-title-close:hover{background:color-mix(in srgb,currentColor 10%,transparent)}
+main .posting-card-grid .brief-actions button:disabled{box-shadow:none}
+</style>
+
+<style id="dialog-layout-standard">
+dialog[open]{max-block-size:calc(100dvh - 32px);border-radius:var(--ui-modal-radius,14px);overscroll-behavior:contain}
+#dialog[open]:has(> .dialog-body):not(.material-detail-modal):not(.school-detail-dialog):not(.model-assign-dialog){padding:0}
+#dialog>.dialog-body{padding:16px;max-block-size:calc(100dvh - 36px);box-sizing:border-box}
+#dialog>.dialog-body>h2:first-child{min-height:30px;display:flex;align-items:center;padding-inline-end:34px;margin:0 0 10px;font-size:16px}
+dialog :is(.actions,.form-foot){gap:8px;flex-wrap:wrap}
+dialog :is(.actions,.form-foot)>button:not(.mini,.icon,[aria-label="关闭"]){min-height:34px;padding-inline:12px;font-size:13px;border-radius:8px}
+
+#dialog .platform-close-x,.up-close{width:30px;height:30px;border-radius:8px;background:transparent}
+#dialog:has(.ui-title-close)>.platform-close-x{display:none}
+.up-box{border-radius:14px}
+
+</style>
+<style id="huyou-admin-dialog-std">
+#dialog[open]{max-height:min(94dvh,calc(100dvh - 24px));border-radius:var(--ui-modal-radius,16px)}
+#dialog .dialog-body{padding:18px 22px;max-height:calc(94dvh - 4px)}
+#dialog :is(.user-detail-head,.ma-head,.school-detail-head){position:relative;border-bottom:0!important;padding-bottom:6px;margin-bottom:8px}
+#dialog .school-close-x,#dialog [aria-label="关闭"]{position:absolute!important;top:12px!important;right:14px!important;width:32px;height:32px;padding:0!important;border:0!important;background:transparent!important;font-size:20px;line-height:1;display:flex;align-items:center;justify-content:center;color:var(--muted,#666)}
+#dialog .school-close-x:hover,#dialog [aria-label="关闭"]:hover{color:var(--ink,#222);background:rgba(0,0,0,.04)!important}
+#dialog.user-detail-dialog,#dialog.model-assign-dialog{position:relative;padding:18px 22px}
+#dialog.model-assign-dialog .ma-filters{margin:12px 0 10px}
+#content{transition:opacity .15s ease}
+</style>

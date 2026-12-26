@@ -1,0 +1,5 @@
+cryptography>=41
+Pillow>=11.3
+websocket-client>=1.8
+xlrd>=2.0.2
+tzdata>=2025.1

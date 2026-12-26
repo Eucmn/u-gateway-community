@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>狐友 · 单校管理</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;background:#f5f6ef;color:#23382f;font:15px/1.65 system-ui,"Microsoft YaHei",sans-serif;display:grid;place-items:center;padding:28px 16px}
+main{width:min(100%,430px);padding:clamp(22px,6vw,38px);background:white;border:1px solid #e0e6d8;border-radius:20px;box-shadow:0 12px 50px #23382f08}
+header{display:flex;align-items:center;gap:10px;font-weight:650}
+svg{width:34px;height:34px}
+h1{font-size:26px;line-height:1.3;margin:28px 0 8px}
+p{color:#65716b;margin:0 0 24px}
+label{margin:16px 0 0;display:block;font-weight:600}
+[hidden]{display:none!important}
+input,button{font:inherit;border-radius:10px;padding:11px 13px;width:100%}
+input{margin-top:5px;border:1px solid #cdd7cd;color:inherit;background:#fff}
+input:focus-visible,button:focus-visible{outline:3px solid #83aa91;outline-offset:2px}
+button{font-weight:650;color:#26342a;background:#ffdf63;border:none;cursor:pointer;margin-top:22px}
+button:hover{background:#f8d449}button:disabled{opacity:.6;cursor:progress}
+small{display:block;font-size:13px;color:#65716b;font-weight:400;margin-top:3px}
+#msg{color:#a3352c;margin:12px 0 0}#msg:empty{display:none}
+</style>
+<main>
+<header><svg aria-hidden="true" viewBox="0 0 40 40"><path fill="#ffd755" stroke="#27372d" stroke-width="2" stroke-linejoin="round" d="M4 5l10 6q6-2 12 0L36 5l-2 19-14 11L6 24z"/><path d="M10 19l5 3m15-3-5 3m-7 5h4" stroke="#27372d" stroke-width="2.5" stroke-linecap="round"/></svg>狐友单校管理</header>
+<h1 id="heading">登录本地后台</h1>
+<p id="desc">请输入本地管理员账号。首次绑定圈子时，还需使用狐友管理员账号扫码。</p>
+<form id="auth" method="post">
+<label id="setup" hidden>一次性设置码<input name="code" autocomplete="off" spellcheck="false" maxlength="64"><small>请从数据目录的 setup-code.txt 文件读取。</small></label>
+<label>账号<input name="username" required autocomplete="username" maxlength="20" spellcheck="false"><small id="hint" hidden>使用 4 至 20 位英文字母、数字或下划线。</small></label>
+<label>密码<input name="password" type="password" required autocomplete="current-password" minlength="8" maxlength="64"><small id="length" hidden>使用 8 至 64 位，不能与账号相同。</small></label>
+<label id="again" hidden>确认密码<input name="confirm" type="password" autocomplete="new-password" maxlength="64"></label>
+<button id="submit" type="submit">登录</button><p id="msg" role="alert"></p>
+</form>
+<p style="margin:18px 0 0;font-size:13px"><a style="color:#486548" href="https://github.com/EumonCrato/u-gateway-community" target="_blank" rel="noopener noreferrer">U Gateway 源代码 · AGPL-3.0</a></p>
+</main>
+<script>
+const first = __FIRST_RUN__;
+const el = id => document.getElementById(id);
+const form = el('auth');
+if(first){
+  for(const id of ['setup','hint','length','again']) el(id).hidden = false;
+  form.elements.code.required = form.elements.confirm.required = true;
+  form.elements.password.autocomplete = 'new-password';
+  el('heading').textContent = '创建本地管理员';
+  el('desc').textContent = '首次使用，请为这台服务器创建单校管理账号。';
+  el('submit').textContent = '创建账号并登录';
+}
+form.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const fields = new FormData(form);
+  const username = fields.get('username').trim();
+  const password = fields.get('password');
+  el('msg').textContent = '';
+  if(first && fields.get('confirm')!==password){
+    el('msg').textContent = '两次输入的密码不一致。';
+    return;
+  }
+  el('submit').disabled = true;
+  try{
+    const response = await fetch(first?'/api/local-setup':'/api/school-login',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username,password,code:first?fields.get('code').trim():undefined})
+    });
+    const value = await response.json();
+    if(!response.ok || !value.ok){el('msg').textContent = value.error || '登录失败，请重试。';return;}
+    location.replace('/');
+  }catch{el('msg').textContent = '无法连接本地服务，请稍后重试。';}
+  finally{el('submit').disabled=false;}
+});
+</script>
+</html>
