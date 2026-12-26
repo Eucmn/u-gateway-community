@@ -67,7 +67,11 @@ def main():
                         return content
                 try:
                     assert json.loads(request('/healthz'))['ok']
-                    assert 'const first = true' in request('/')
+                    login_page=request('/')
+                    assert 'const first = true' in login_page
+                    source_link=re.search(r'https://github\.com/[^/\s]+/u-gateway-community\b',
+                                          (ROOT/'README.md').read_text(encoding='utf8'))[0]
+                    assert f'href="{source_link}"' in login_page
                     request('/api/overview',{},401)
                     credentials=dict(username='local_admin',password=secrets.token_urlsafe(24))
                     request(run.SETUP_PATH,{},403,'https://other.invalid')
@@ -102,6 +106,20 @@ def main():
                         result=json.loads(request('/api/'+route,{}))
                         assert 'error' not in result,route
                         print('PASS',route)
+                    assert f'href="{source_link}"' in page
+                    assert 'aria-label="运行提醒"' in page and 'id="bell-btn"' in page
+                    assert 'id="tut-btn"' not in page and '/huyou-tutorial/' not in page
+                    import notices
+                    with registry.connect() as db:
+                        first=notices.send(db,school,'管理员会话失效','离线测试',kind='offline_idle:1',sender='system')
+                        notices.send(db,school,'匿名发帖队列无可发任务','离线测试',kind='posting_health',sender='system')
+                    def reminders(**payload):
+                        return json.loads(request('/api/notices',payload))
+                    assert reminders()['count']==2
+                    assert reminders(action='read',id=first)['count']==1
+                    assert reminders(action='read')['count']==0
+                    assert len(reminders()['items'])==2
+                    print('PASS source links, local alerts, individual and bulk read')
                     entry={'q':'开放时间','a':'工作日','source':'本地测试'}
                     request('/api/knowledge/save',entry)
                     rows=json.loads(request('/api/knowledge/list',{}))['items']
