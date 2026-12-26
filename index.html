@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; connect-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>站内信 · U Gateway 社区版</title>
+  <link rel="stylesheet" href="src/inbox.css">
+  <link rel="stylesheet" href="demo/example.css">
+  <script defer src="src/inbox.js"></script>
+  <script defer src="demo/example.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="mark" aria-hidden="true">U</span>U Gateway<span class="edition">社区版</span></div>
+    <div class="tools">
+      <button id="theme" aria-label="切换到夜间模式" title="切换到夜间模式">
+        <svg class="moon" viewBox="0 0 24 24"><path d="M20.7 14.2A9 9 0 0 1 9.8 3.3a9 9 0 1 0 10.9 10.9Z"/></svg>
+        <svg class="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+      </button>
+      <u-inbox id="inbox"></u-inbox>
+    </div>
+  </header>
+  <main>
+    <section class="cover">
+      <div class="intro">
+        <div class="eyebrow">校园圈子 <span>/</span> 运营通知</div>
+        <h1>站内信</h1>
+        <p id="summary" aria-live="polite"></p>
+        <button id="open">打开收件箱
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+        </button>
+      </div>
+      <svg class="illustration" viewBox="0 0 340 224" aria-hidden="true">
+        <circle cx="165" cy="115" r="102" fill="#c7d9a4"/>
+        <g fill="none" stroke="#648751" stroke-width="1.5" stroke-dasharray="4 5">
+          <path d="M4 138Q79 113 42 67Q22 46 16 64Q10 89 107 88M241 136Q293 183 301 160T267 162Q271 194 330 173"/>
+        </g>
+        <g transform="rotate(-9 165 126)" stroke="#2b4d35" stroke-width="2.5" stroke-linejoin="round">
+          <path fill="#42664b" d="M67 94 164 22 261 94V196H67Z"/>
+          <rect fill="#fffef6" x="90" y="52" width="148" height="125" rx="6"/>
+          <path d="M109 74h53m-53 15h109m-109 14h89" stroke="#91aa7e" stroke-width="5" stroke-linecap="round"/>
+          <path fill="#ffd470" d="m67 94 97 55 97-55v95q0 7-7 7H74q-7 0-7-7Z"/>
+          <path fill="#ffe296" d="m68 193 88-59q8-5 16 0l88 59q-2 3-6 3H74q-4 0-6-3Z"/>
+          <circle cx="165" cy="155" r="16" fill="#ed886b"/>
+          <path d="M158 150v6a7 7 0 0 0 14 0v-6" fill="none" stroke="#fff8df" stroke-linecap="round" stroke-width="3"/>
+        </g>
+        <path d="m249 43 39-17-13 35-9-11-17-7Z" fill="#fffdf4" stroke="#2b4d35" stroke-width="2" stroke-linejoin="round"/>
+        <path d="m266 50 22-24" stroke="#2b4d35" stroke-width="2"/>
+        <g fill="#587b43"><path d="m56 160 4 12 12 4-12 4-4 12-4-12-12-4 12-4Zm48-147 3 9 9 3-9 3-3 9-3-9-9-3 9-3Zm191 75 3 7 7 3-7 3-3 7-3-7-7-3 7-3Z"/></g>
+      </svg>
+    </section>
+    <section class="messages" aria-labelledby="recent">
+      <div class="line">
+        <h2 id="recent">最近消息</h2>
+        <button id="reset">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2.5 7M4 5v6h6"/></svg>重置示例
+        </button>
+      </div>
+      <div id="feed"></div>
+    </section>
+    <footer>本地示例 · 消息均为虚构，刷新后恢复初始状态。</footer>
+  </main>
+</body>
+</html>

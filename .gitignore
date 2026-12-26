@@ -1,0 +1,18 @@
+# Only ship reviewed files. Extend this list when adding a new module.
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/SECURITY.md
+!/index.html
+!/src/
+!/src/inbox.js
+!/src/inbox.css
+!/demo/
+!/demo/example.js
+!/demo/example.css
+!/tests/
+!/tests/index.html
+!/tests/checks.js
+!/docs/
+!/docs/preview.png
