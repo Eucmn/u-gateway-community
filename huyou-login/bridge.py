@@ -129,12 +129,14 @@ class Session:
         if result.get('code') == 0:
             # Require actual login cookies, do not treat polling success alone as authorization.
             cv = self.cookies()
-            self.authorized = bool(cv.get('pchytk') and cv.get('pchypp'))
-            if self.authorized:
+            if cv.get('pchytk') and cv.get('pchypp'):
                 profile = self.core('/v6/users/show_reduced',
                     {'user_id': cv['pchypp'], 'log_user_id': cv['pchypp']}, post=True)
-                self.uid = str((profile.get('data') or {}).get('userId') or '')
-                self.authorized = bool(self.uid)
+                if isinstance(profile,dict) and profile.get('status')==100000:
+                    uid = str((profile.get('data') or {}).get('userId') or '')
+                    if uid.isascii() and uid.isdigit() and len(uid)<=30 and int(uid)>0:
+                        self.uid = uid
+                        self.authorized = True
                 if self.authorized:
                     self.save()
             return {'state': 'authorized' if self.authorized else 'incomplete',

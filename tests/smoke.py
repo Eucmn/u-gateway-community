@@ -79,7 +79,7 @@ def main():
                     page=request('/setup')
                     assert 'data-local-onboarding' in page
                     key=json.loads(re.search(r'const KEY=([^;]+);',page)[1])
-                    assert '凭据' in request('/api/auth',{'action':'create'},503)
+                    assert '该实例尚未接通狐友' in request('/api/auth',{'action':'create'},503)
                     assert not registry.access(school)['expires']
                     request('/api/knowledge/list',{},403)
                     request('/api/overview',{})

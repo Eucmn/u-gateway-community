@@ -78,6 +78,7 @@ DB=WORK/'personas.sqlite3'
 CIRCLE=registry.info(SCHOOL_ID)['circle']
 LOCK=threading.Lock()
 _LIBRARY_MAINTAINED_AT=0.0
+import qr_binding
 PENDING_AUTH=None
 ENROLLMENTS={}
 KEY_TTL=12*3600
@@ -267,6 +268,7 @@ class Handler(BaseHTTPRequestHandler):
             errlog.note('后台首页读模型配置失败')
             _mcfg={}
         state={'password':not forced,'qr':bridge.SESSION.authorized,'circle':bool(CIRCLE),'model':model_client.key_ready(WORK/'model-key.dpapi',_mcfg),'must_change':forced}
+        state['ready']=bridge.configured()
         if forced or self.path=='/setup':
             
             import setup_multi
@@ -485,6 +487,8 @@ class Handler(BaseHTTPRequestHandler):
                 if self.path=='/api/auth':
                     action=body.get('action','status')
                     if action=='logout':
+                        PENDING_AUTH=None
+                        qr_binding.forget(bridge.SESSION)
                         bridge.SESSION.jar.clear()
                         bridge.SESSION.uid=''
                         bridge.SESSION.authorized=False
@@ -498,37 +502,44 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send({'authorized':False})
                     if action=='create':
                         if not bridge.configured():
-                            return self.send({'error':'请先在部署端配置获授权的狐友客户端凭据，再开始扫码。'}, 503)
+                            return self.send({'error':'该实例尚未接通狐友，暂时无法生成二维码。圈主无需申请或填写额外信息。'},503)
+                        if PENDING_AUTH and PENDING_AUTH.current(sid):
+                            return self.send(PENDING_AUTH.result())
+                        PENDING_AUTH=None
                         pending=bridge.Session(WORK/'huyou-session.dpapi')
+                        # Never replace a saved account before verifying the selected scope.
                         pending.save=lambda: None
                         result=pending.create()
-                        PENDING_AUTH=(sid,pending)
-                        return self.send(result)
+                        if result.get('state')!='waiting' or not result.get('image'):
+                            return self.send({'state':'error','message':'未能生成二维码，已停止请求。'},502)
+                        PENDING_AUTH=qr_binding.Scan(sid,pending,result['image'])
+                        return self.send(PENDING_AUTH.result())
                     if action=='poll':
-                        if not PENDING_AUTH or PENDING_AUTH[0]!=sid:
+                        if not PENDING_AUTH or not PENDING_AUTH.current(sid):
                             return self.send({'state':'expired'})
-                        _,pending=PENDING_AUTH
-                        result=pending.poll()
-                        if result.get('state')=='authorized':
-                            if CIRCLE:
-                                circles=pending.core('/circle/manage/joined/list/v20',{'score':0,'count':100})
-                                allowed=circles.get('status')==100000 and any(
-                                    str(item.get('circleId'))==str(CIRCLE)
-                                    for item in (circles.get('data') or {}).get('list',[])
-                                )
-                                if not allowed:
-                                    PENDING_AUTH=None
-                                    return self.send({'state':'incomplete','message':'扫码账号没有已绑定圈子的管理权限'},400)
+                        scan=PENDING_AUTH
+                        # Any terminal result or exception consumes this pending attempt.
+                        PENDING_AUTH=None
+                        result=scan.check()
+                        if result.get('state')=='waiting':
+                            PENDING_AUTH=scan
+                        elif result.get('state')=='authorized':
+                            pending=scan.session
+                            if not pending.authorized or not pending.uid:
+                                return self.send({'error':'未收到完整的账号授权。'},400)
+                            try:
+                                managed=qr_binding.choices(pending,sid)
+                            except ValueError as exc:
+                                return self.send({'error':str(exc)},400)
+                            if not managed or (CIRCLE and str(CIRCLE) not in managed):
+                                return self.send({'error':'未找到可绑定的管理圈子，请核对扫码账号。'},403)
                             del pending.save
                             pending.save()
                             bridge.SESSION=pending
                             if CIRCLE:
+                                qr_binding.forget(pending)
                                 import publication_queue
                                 publication_queue.authorized_online(pending,SCHOOL_ID)
-
-                            PENDING_AUTH=None
-                        elif result.get('state')=='expired':
-                            PENDING_AUTH=None
                         return self.send(result)
                     return self.send({'state':'authorized' if bridge.SESSION.authorized else 'auth_required'})
                 if self.path=='/api/school-state':
@@ -542,23 +553,30 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send({'name':_nm,'bound':bool(CIRCLE),'circle':CIRCLE or '',
                                       'empty':not CIRCLE,'local':True,'expires':None})
                 if self.path=='/api/circles':
-                    if not bridge.SESSION.authorized:return self.send({'error':'请先授权狐友管理员账号'},400)
-                    r=bridge.SESSION.core('/circle/manage/joined/list/v20',{'score':0,'count':100})
-                    if r.get('status')!=100000:return self.send({'error':'读取管理圈子失败'},400)
-                    return self.send({'items':[{'id':str(x['circleId']),'name':str(x.get('circleName',''))} for x in (r.get('data') or {}).get('list',[]) if x.get('circleId')]})
+                    if CIRCLE:return self.send({'error':'当前实例已经绑定圈子。'},409)
+                    try:
+                        permitted=qr_binding.cached(bridge.SESSION,sid)
+                        if permitted is None:
+                            if body.get('refresh') is not True:
+                                return self.send({'items':[],'refresh_required':True})
+                            permitted=qr_binding.choices(bridge.SESSION,sid)
+                    except ValueError as exc:
+                        return self.send({'error':str(exc)},400)
+                    return self.send({'items':[{'id':k,'name':v} for k,v in permitted.items()]})
                 if self.path=='/api/bind-circle':
+                    if CIRCLE:return self.send({'error':'当前实例已经绑定圈子。'},409)
                     chosen=str(body.get('circle_id',''))
-                    if not chosen.isdigit() or not bridge.SESSION.authorized:return self.send({'error':'请先授权并选择圈子'},400)
-                    r=bridge.SESSION.core('/circle/manage/joined/list/v20',{'score':0,'count':100})
-                    permitted={str(x.get('circleId')) for x in (r.get('data') or {}).get('list',[])} if r.get('status')==100000 else set()
-                    if chosen not in permitted:return self.send({'error':'该账号没有所选圈子的管理权限'},403)
+                    permitted=qr_binding.cached(bridge.SESSION,sid)
+                    if permitted is None:
+                        return self.send({'error':'选圈已超时，请刷新管理圈子后重新选择。'},409)
+                    if chosen not in permitted:
+                        return self.send({'error':'该账号没有所选圈子的管理权限'},403)
                     try:registry.bind(SCHOOL_ID,chosen)
                     except ValueError as e:return self.send({'error':str(e)},400)
                     CIRCLE=chosen
-                    _nm=''
+                    qr_binding.forget(bridge.SESSION)
                     try:
-                        _nm=next((str(x.get('circleName') or '') for x in (r.get('data') or {}).get('list',[])
-                                  if str(x.get('circleId'))==chosen),'')
+                        _nm=permitted[chosen]
                         if _nm:
                             with registry.connect() as _c:
                                 _c.execute('UPDATE schools SET name=? WHERE id=? AND (name=? OR name=\'\')',
@@ -567,6 +585,8 @@ class Handler(BaseHTTPRequestHandler):
                     with connect() as con:
                         con.execute('INSERT OR IGNORE INTO settings VALUES(?,?,?)',
                                     (CIRCLE,'move_auto',json.dumps({'enabled':False})))
+                    import publication_queue
+                    publication_queue.authorized_online(bridge.SESSION,SCHOOL_ID)
                     return self.send({'ok':True})
                 if self.path=='/api/anonymous-status':
                     with connect() as con:result=anonymous_identity.status(bridge.SESSION,con,CIRCLE)
