@@ -1,12 +1,11 @@
 """Per-identity reviewed posting queue. Anonymous submission remains disabled until verified."""
-import filler_pause as fp
 import json,time,secrets,datetime,hashlib,re,math
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from difflib import SequenceMatcher
-import activity,model_client,tasks,service_access,source_editor
-import registry,os,anonymous_rotation
-import source_selector,material_store,post_schedule,vision,boost_accounts,actor_preferences
+import activity,model_client,tasks,source_editor
+import os,anonymous_rotation
+import source_selector,material_store,post_schedule,vision,actor_preferences
 TZ=ZoneInfo('Asia/Shanghai')
 
 NEIGHBOR={'morning':('forenoon',),'forenoon':('morning','noon'),'noon':('forenoon','afternoon'),'afternoon':('noon','evening'),'evening':('afternoon','late'),'late':('evening',)}
@@ -88,37 +87,19 @@ class CandidateBlocked(ValueError):
 
 
 def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,hold=False,force=False,manual_request=None,replace_job=None,explicit_actor=None,explicit_kind=None,*,known_users=None,confirmed_time_reason=""):
- if fp.PAUSED:
-  if explicit_kind!='anonymous' or not fp.admin(session,explicit_actor):raise ValueError(fp.MESSAGE)
-  import publication_queue,os as _pause_os
-  if not publication_queue._should_use_admin_anon(activity.cfg(con,circle,'posting'),_pause_os.environ.get('HUYOU_SCHOOL',circle)):raise ValueError(fp.MESSAGE)
-  if known_users is None:known_users=[]
- schema(con)
-
- con.commit()
- if explicit_actor is not None:
-  kind=explicit_kind or 'normal'
-  actor=actor_preferences.require_fixed_publisher(con,circle,session.uid,explicit_actor,kind)
-  value=tasks.default_task(session,con,circle,actor,kind)
- else:
-  board_options=tasks.boards(session,circle) if known_users is not None else None
-  actor,value=tasks.resolve(session,con,circle,task_id,known_users=known_users,board_options=board_options);kind=value.get('kind','normal')
- if kind=='normal' and str(actor) in tasks.muted_actors(con,circle):return {'skipped':True,'reason':'账号不参与发帖'}
- # muted_actors 也会建表；建表是写语句，先提交再调平台。
- con.commit()
-
- if known_users is None:
-  users=session.core('/circle/bump/user/list/v20',{'circle_id':circle,'query_type':2})
-  if users.get('status')!=100000:raise ValueError('账号授权失效')
-  known_users=users['data']['list']
-
- is_admin=str(actor)==str(session.uid)
- if is_admin and explicit_actor is None:raise ValueError('管理员账号不参与自动发帖')
- if not is_admin and actor not in {str(u['userId']) for u in known_users}:raise ValueError('任务账号不属于当前圈子')
- now=int(time.time())
- # 活跃账户突破单账号 3 条的限制，上限由圈主设（默认 10）。匿名发帖不受影响。
- boost=boost_accounts.cap(con,circle,actor) if kind=='normal' else 0
+ if not tasks.admin_post(session,explicit_actor,explicit_kind,task_id):
+  raise ValueError(tasks.ANONYMOUS_ONLY)
  setting=activity.cfg(con,circle,'posting')
+ if setting.get('anonymous_use_admin') is not True or not setting.get('anonymous_enabled'):
+  raise ValueError('管理员匿名发帖未开启')
+ schema(con)
+ con.commit()
+ kind=explicit_kind
+ actor=actor_preferences.require_fixed_publisher(con,circle,session.uid,explicit_actor,kind)
+ if not tasks.admin_post(session,actor,kind,task_id):raise ValueError(tasks.ANONYMOUS_ONLY)
+ value=tasks.default_task(session,con,circle,actor,kind)
+ con.commit()
+ now=int(time.time())
  begin,end,today=post_schedule.window(kind,int(planned_at or now))
  if planned_at and source_id is None and not hold:
   import publication_queue
@@ -132,19 +113,11 @@ def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,
    raise ValueError('原自动排期已变化，请刷新')
  excluded_job=replace_job or ''
  # 匿名帖全部由管理员代发，没有单账号限制，只受每日上限约束
- maximum=int(setting.get('anonymous_daily_limit',anonymous_rotation.DEFAULT_PER_NIGHT)) if kind=='anonymous' else (boost or min(3,int(value.get('daily_limit',3))))
- school_limit=int(setting.get('anonymous_daily_limit',anonymous_rotation.DEFAULT_PER_NIGHT) if kind=='anonymous' else setting.get('normal_daily_limit',30))
- if kind=='anonymous':
-  _anon_total=con.execute("SELECT count(*) FROM posting_queue WHERE circle=? AND day=? AND kind='anonymous' AND "+post_schedule.QUOTA_RESERVED_SQL+" AND id!=?",(circle,today,excluded_job)).fetchone()[0]
-  if _anon_total>=maximum:return {'skipped':True,'reason':'匿名发帖今日已达到上限'}
+ maximum=int(setting.get('anonymous_daily_limit',anonymous_rotation.DEFAULT_PER_NIGHT))
+ _anon_total=con.execute("SELECT count(*) FROM posting_queue WHERE circle=? AND day=? AND kind='anonymous' AND "+post_schedule.QUOTA_RESERVED_SQL+" AND id!=?",(circle,today,excluded_job)).fetchone()[0]
+ if _anon_total>=maximum:return {'skipped':True,'reason':'匿名发帖今日已达到上限'}
  if con.execute("SELECT count(*) FROM posting_queue WHERE circle=? AND actor=? AND day=? AND kind=? AND "+post_schedule.QUOTA_RESERVED_SQL+" AND id!=?",(circle,actor,today,kind,excluded_job)).fetchone()[0]>=maximum:return {'skipped':True,'reason':'此账号今日已达到配额'}
- # 学校总名额按「每个账号最多算 3 条」统计：活跃账户第 4 条起不占名额，
- # 它多发的不能把普通账号的名额挤掉。没勾活跃账户时算出来跟直接 count 一样。
- # 匿名只有管理员一个身份，上面 maximum 就是每日上限，这里不用再算一遍
- if kind=='normal' and boost_accounts.quota_used(con,circle,today,kind,exclude_job=replace_job)>=school_limit:return {'skipped':True,'reason':'今日已达到总配额'}
- plan=activity.plan(con,circle,known_users)
  con.commit()
- # 活跃账户不受轮换计划限制：它本来就要多发几条，没被随机抽中也得能生成。
  persona=con.execute('SELECT description,tags FROM personas WHERE circle=? AND identity=?',(circle,actor)).fetchone()
  # 模板画像（几十个号套同一句话）不算画像：改用本圈的圈级画像，没有就当作没有画像。
  if not persona or len(str(persona[0] or '').strip())<80:
@@ -154,8 +127,8 @@ def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,
   elif persona and len(str(persona[0] or '').strip())<80:
    persona=('','')
  persona=persona or ('','')
- if explicit_actor is not None or board_options is None:board_options=tasks.boards(session,circle)
- boards=[b for b in board_options if str(b['boardId']) in value['boards'] and bool(b.get('anonymous'))==(kind=='anonymous') and b.get('boardName')!='通知']
+ board_options=tasks.boards(session,circle)
+ boards=[b for b in board_options if str(b['boardId']) in value['boards'] and tasks.anonymous_board(b) and b.get('boardName')!='通知']
  if not boards:raise ValueError('任务没有可用的目标动态分区')
  facts=[dict(id=r[0],question=r[1],answer=r[2],source=r[3]) for r in con.execute('SELECT id,question,answer,source FROM knowledge WHERE circle=? ORDER BY updated DESC LIMIT 30',(circle,))]
  import material_priority
@@ -167,7 +140,7 @@ def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,
  # 选材池会顺手做清库维护；先提交，别让写锁跟着后面的选材模型调用一起挂几十秒。
  con.commit()
  # 圈主在「立即发送」里二次确认后，指定的那一条不受跨校占位/冷却影响；
- # 普通/匿名分类、性别、近重复和敏感素材冷却仍然照常检查。
+ # 仍检查本校来源及匿名分类。
  if source_id and force and not any(str(x.get('id'))==str(source_id) for x in pool):
   _row=con.execute("SELECT m.source,m.digest,s.value FROM material_catalog m JOIN hot_sources s ON s.circle=m.circle AND s.id=m.source "
                    "WHERE m.circle=? AND m.source=? AND m.kind=? AND m.state='pending' AND m.job IS NULL AND COALESCE(m.published,0)=0",
@@ -175,10 +148,8 @@ def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,
   if _row:
    _value=json.loads(_row[2])
    pool.append({**_value,'id':_row[0],'digest':_row[1] or ''})
- pool=[x for x in pool if
-       (force and source_id and str(x.get('id'))==str(source_id))
-       or (material_priority.category(x)=='regular' and ((source_id and force) or x.get('source_circle_id')!=str(circle)))
-       or material_priority.local_source_allowed(x,circle)]
+ # 即便手动确认也只能选择当前学校允许使用的素材。
+ pool=[x for x in pool if material_priority.local_source_allowed(x,circle)]
  if not pool:
   if manual_request is not None:
    blocked=material_store.schedule_source_reason(con,circle,source_id,kind,now)
@@ -190,26 +161,11 @@ def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,
      blocked=subject_policy.dispatch_reason(con,circle,source_data,now=planned_at or now)
      if not blocked and source_data.get('sensitive'):
       blocked='敏感素材需与上一条同类素材至少间隔三天'
-     if not blocked and str(source_data.get('source_circle_id') or '')==str(circle):
-      blocked='素材来自本圈，不能重复搬运排期'
+     if not blocked and not material_priority.local_source_allowed(source_data,circle):
+      blocked='只允许使用本校已导入或授权采集的匿名素材'
    raise ValueError(blocked or '素材已不在可排期列表，请刷新后重新选择')
   if source_id is not None:raise ValueError('这条素材当前不可发送，请检查是否已排期、已使用或仍在冷却期')
   raise ValueError('可用素材已经用完，请先补充素材')
- if kind!='anonymous':
-  gender=actor_preferences.genders(con,circle,[u['userId'] for u in known_users]).get(str(actor))
-  pool=[x for x in pool if actor_preferences.compatible(x.get('content'),gender)]
-  if not pool:
-   raise ValueError('素材正文与拟发帖账号的人设性别不符' if manual_request is not None else '暂无符合账号性别设定的可用素材')
-  _state_pool=[];_state_err=None
-  for _x in pool:
-   _err=actor_preferences.check_state_conflict(con,circle,actor,_x.get('content'),kind=kind,now=planned_at or now)
-   if _err:_state_err=_state_err or _err
-   else:_state_pool.append(_x)
-  pool=_state_pool
-  if not pool:
-   raise ValueError(_state_err if manual_request is not None else (_state_err or '暂无符合账号本周期状态设定的可用素材'))
- else:
-  gender=None
  stable_draft=bool(planned_at and not manual_request and model_client.routing_pilot(os.environ.get('HUYOU_SCHOOL','')))
  if stable_draft:
   from random import Random
@@ -263,7 +219,7 @@ def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,
  # 指纹查询第一次会建表（写语句），先落地再调选材模型。
  con.commit()
  if not source_id:
-  pools={category:[] for category in (*material_priority.DEFAULT_ORDER,'channel')}
+  allowed=[]
   for candidate in available:
    _decision,_why=subject_policy.temporal(candidate,planned_at or now)
    if _why:
@@ -273,11 +229,8 @@ def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,
    if verdict['blocked']:
     material_store.invalidate_pending(con,circle,candidate['id'],verdict['reason'],now)
    else:
-    pools[material_priority.category(candidate)].append(candidate)
-  from seasonal_history import pools_in_order
-  available,_spare=pools_in_order(pools,planned_at or now)
- else:
-  _spare=[]
+    allowed.append(candidate)
+  available=allowed
  _at=int(planned_at or now)
  _recent_tags=_recent_topic_tags(con,circle,kind,today,_at)
  _avoid_tags=set(_recent_tags[-1:]) if _recent_tags else set()
@@ -304,14 +257,8 @@ def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,
     continue
    out.append(candidate)
   return out
- pre_filtered = _pre_filter(available)
- if not pre_filtered and _spare:
-  # 选中的类别被规则整批筛空了：换其他类别再筛一遍，别让时点空着。
-  # 以前这里直接失败，一个类别不合适就整天排不出来。
-  pre_filtered = _pre_filter(_spare)
+ available=_pre_filter(available)
  con.commit()
- available = pre_filtered
- if available and material_priority.category(available[0]) in ('history','channel'):available=available[:12]
  if not available:
   raise ValueError('当前候选均未通过发布规则或时间检查，本次未调用排序模型')
  _edit=None
@@ -319,13 +266,8 @@ def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,
   ranked,match_reason,match_meta=available,'手动指定素材',{}
  else:
 
-  # 直接抛 UnboundLocalError（页面显示「准备失败，未发布」），所有圈的手动排期全坏。
   _boards=[{'id':str(b['boardId']),'name':b['boardName']} for b in boards]
   ranked,match_reason,match_meta,_edit=source_selector.rank(con,circle,key_path,available,persona[0],persona[1],_req,moment,_boards,avoid_tags=_avoid_tags)
-  if not ranked and _spare:
-   fallback=_pre_filter(_spare)
-   con.commit()
-   if fallback:ranked,match_reason,match_meta,_edit=source_selector.rank(con,circle,key_path,fallback,persona[0],persona[1],_req,moment,_boards,avoid_tags=_avoid_tags)
  if not ranked:raise ValueError('当前素材没有适合此账号的内容，未编造帖子')
  _at=int(planned_at or now)
  # 题材随机配额 + 时段分散摊派：对模型初选与兜底候选均按时段与配额重排，只调顺序不淘汰素材。
@@ -344,9 +286,6 @@ def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,
   if _idx:
    ranked=[ranked[_idx]]+ranked[:_idx]+ranked[_idx+1:]
  _cands=list(ranked)+_rest
- if _spare:
-  _cands+=_pre_filter(_spare)
-  con.commit()
  _tried_ids=set()
  for _review_try in range(4):
   source=None;_last_reason=''
@@ -456,17 +395,7 @@ def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,
    if _review_try<3 and source_id is None:continue
    raise ValueError(_time+'，这条素材已推迟到允许时段')
 
-  if kind!='anonymous' and not actor_preferences.compatible(text,gender):raise ValueError('正文自述与账号性别设定不符')
-  import persona_lock
   chosen_actor=actor
-  if kind!='anonymous' and not is_admin and persona_lock.extract(text):
-   chosen_actor=persona_lock.pick(con,circle,actor,known_users,text,kind,today,school_limit,prepared['board'],
-      session.uid,tasks.muted_actors(con,circle),exclude=excluded_job,reserved=True,
-      pinned=bool(explicit_actor is not None or replace_job or not value.get('default')))
-   if not chosen_actor:
-    if _review_try < 2 and manual_request is None and source_id is None:
-     continue
-    raise ValueError('没有可用且人设相容的账号，这条素材未排期')
   _reviewed_at=0
   _approval_context=None
   if planned_at and source_id is None and not hold:
@@ -540,7 +469,7 @@ def generate(session,con,circle,task_id,key_path,planned_at=None,source_id=None,
  if not data['review_required']:
   import publication_queue
   try:
-   scheduled=publication_queue.schedule(con,circle,uid,now=now,planned_at=planned_at,replace_job=replace_job)
+   scheduled=publication_queue.schedule(con,circle,uid,now=now,planned_at=planned_at,replace_job=replace_job,session=session)
   except Exception:
    if manual_request is not None:
     con.execute("UPDATE posting_queue SET state='cancelled' WHERE circle=? AND id=?",(circle,uid))

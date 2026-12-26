@@ -38,6 +38,7 @@ LEAD_SECONDS = 5 * 60
 def enqueue(con, circle, material, kind, cycle, selected=None, requested_at=0, *, force=False):
     """Reserve a pending material once. cycle is the target window day (current or next)."""
     import json
+    if kind!='anonymous':raise ValueError('单校版仅支持匿名排期')
     cycle=str(cycle or '')
     if not cycle:
         raise ValueError('缺少目标排期周期')
@@ -51,6 +52,7 @@ def enqueue(con, circle, material, kind, cycle, selected=None, requested_at=0, *
 
 
 def ready(con, circle, kind, cycle, limit):
+    if kind!='anonymous':return []
     return con.execute("""
         SELECT id,material,attempts FROM manual_material_schedule
         WHERE circle=? AND kind=? AND state='waiting' AND earliest_cycle<=?
@@ -61,6 +63,7 @@ def ready(con, circle, kind, cycle, limit):
 
 def ready_sources(con, circle, kind, cycle, limit, slot_at=None, include_digest=False, request_id=None, *, include_force=False):
     """Expose only currently eligible source IDs to the existing publisher."""
+    if kind!='anonymous':return []
     rows=con.execute("""
         SELECT r.id,m.source,r.attempts,m.digest,r.force_confirmed
         FROM manual_material_schedule AS r
@@ -86,7 +89,7 @@ def assign(con, circle, request, queue_id):
               SELECT 1 FROM posting_queue AS q
               JOIN material_catalog AS m ON m.circle=q.circle AND m.job=q.id
               WHERE q.circle=? AND q.id=? AND q.state='scheduled'
-                AND q.kind=manual_material_schedule.kind
+                AND q.kind='anonymous' AND q.kind=manual_material_schedule.kind AND m.kind=q.kind
                 AND CAST(m.id AS TEXT)=manual_material_schedule.material
           )
     """, (queue_id, circle, request, circle, queue_id))
@@ -97,7 +100,7 @@ def settle(con, circle, queue_id, outcome, next_cycle):
     """Apply a publisher outcome once using the original queue job binding."""
     request = con.execute("""
         SELECT id,attempts FROM manual_material_schedule
-        WHERE circle=? AND queue_id=? AND state IN ('assigned','unconfirmed')
+        WHERE circle=? AND kind='anonymous' AND queue_id=? AND state IN ('assigned','unconfirmed')
     """, (circle, queue_id)).fetchone()
     if not request:
         return 'ignored'
@@ -160,6 +163,7 @@ def reserved_sources(con, circle, kind):
 
 
 def lock_waiting(con, circle, request, kind, source):
+    if kind!='anonymous':return False
     return con.execute("""
         UPDATE manual_material_schedule SET state='waiting'
         WHERE id=? AND circle=? AND kind=? AND state='waiting'
@@ -172,7 +176,7 @@ def lock_waiting(con, circle, request, kind, source):
 def reconcile(con, circle):
     con.execute("""
         UPDATE manual_material_schedule SET state='unconfirmed'
-        WHERE circle=? AND state='assigned' AND queue_id IN (
+        WHERE circle=? AND kind='anonymous' AND state='assigned' AND queue_id IN (
             SELECT id FROM posting_queue WHERE circle=? AND state IN ('unknown','submitting')
         )
     """, (circle, circle))
@@ -180,7 +184,7 @@ def reconcile(con, circle):
     expired=con.execute("""
         SELECT q.id,q.day FROM posting_queue q
         JOIN manual_material_schedule r ON r.circle=q.circle AND r.queue_id=q.id
-        WHERE q.circle=? AND q.state='expired' AND r.state='assigned'
+        WHERE q.circle=? AND q.kind='anonymous' AND q.kind=r.kind AND q.state='expired' AND r.state='assigned'
     """,(circle,)).fetchall()
     import datetime
     for uid,day in expired:
@@ -188,12 +192,12 @@ def reconcile(con, circle):
         settle(con,circle,uid,'rejected',next_day)
     con.execute("""
         UPDATE manual_material_schedule SET state='waiting',queue_id=NULL
-        WHERE circle=? AND state='assigned' AND queue_id IN (
+        WHERE circle=? AND kind='anonymous' AND state='assigned' AND queue_id IN (
             SELECT id FROM posting_queue WHERE circle=? AND state='cancelled'
         )
     """, (circle, circle))
     con.execute("""
-        DELETE FROM manual_material_schedule AS r WHERE r.circle=? AND r.state!='unconfirmed'
+        DELETE FROM manual_material_schedule AS r WHERE r.circle=? AND r.kind='anonymous' AND r.state!='unconfirmed'
         AND EXISTS (
             SELECT 1 FROM material_catalog m WHERE m.circle=r.circle AND m.id=r.material
               AND (m.kind!=r.kind OR m.state IN ('published','skipped','rejected','disputed'))
@@ -205,11 +209,11 @@ def move_before(con, circle, request, target):
     """Reorder waiting requests within a circle, timeline and retry priority."""
     con.execute("""
         UPDATE manual_material_schedule SET position=position
-        WHERE circle=? AND id=? AND state='waiting'
+        WHERE circle=? AND id=? AND kind='anonymous' AND state='waiting'
     """, (circle, request))
     group=con.execute("""
         SELECT kind,attempts FROM manual_material_schedule
-        WHERE circle=? AND id=? AND state='waiting'
+        WHERE circle=? AND id=? AND kind='anonymous' AND state='waiting'
     """, (circle, request)).fetchone()
     if group is None:
         raise ValueError('这条排期已进入发布流程，请刷新')
@@ -237,7 +241,7 @@ def scheduled_jobs(con, circle, ids, now):
             SELECT q.kind,q.day,q.value,r.id,q.actor
             FROM posting_queue q
             JOIN manual_material_schedule r ON r.circle=q.circle AND r.queue_id=q.id
-            WHERE q.circle=? AND q.id=? AND q.state='scheduled'
+            WHERE q.circle=? AND q.id=? AND q.kind='anonymous' AND r.kind=q.kind AND q.state='scheduled'
               AND r.state='assigned' AND json_extract(q.value,'$.scheduled_at')>?
         """, (circle, uid, now)).fetchone()
         if row is None:
@@ -257,7 +261,7 @@ def swap_scheduled(con, circle, first, second, now):
         row = con.execute("""
             SELECT kind, day, value, actor
             FROM posting_queue
-            WHERE circle=? AND id=? AND state='scheduled'
+            WHERE circle=? AND id=? AND kind='anonymous' AND state='scheduled'
               AND json_extract(value,'$.scheduled_at')>?
         """, (circle, uid, now)).fetchone()
         if row is None:
@@ -297,7 +301,7 @@ def cancel_scheduled(con, circle, uid, now):
 
 
 def replaceable(con, circle, queue_id, actor, kind, at, now):
-    if at is None or at <= now:
+    if kind!='anonymous' or at is None or at <= now:
         return False
     return con.execute("""
         SELECT 1 FROM posting_queue

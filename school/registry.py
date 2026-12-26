@@ -1,4 +1,4 @@
-"""Central account/entitlement authority; business data stays school-local."""
+"""Local account and school binding for a standalone installation."""
 import os,sqlite3,contextlib,re,secrets,time
 from pathlib import Path
 DB=Path(os.environ['HUYOU_REGISTRY'])
@@ -11,18 +11,6 @@ def connect():
  finally:c.close()
 def schema(c):
  c.execute('CREATE TABLE IF NOT EXISTS tenants(school TEXT PRIMARY KEY,circle TEXT UNIQUE,legacy INTEGER NOT NULL DEFAULT 0,bound_at INTEGER)')
-def trial_schema(c):
- """自助申请记录。有记录且 promoted_at 为空 = 体验学校；转正后保留来源记录。"""
- c.execute('CREATE TABLE IF NOT EXISTS trial_apps(id INTEGER PRIMARY KEY AUTOINCREMENT,'
-           'school TEXT NOT NULL UNIQUE,circle_name TEXT NOT NULL,wechat TEXT NOT NULL,'
-           "ip TEXT NOT NULL DEFAULT '',ua TEXT NOT NULL DEFAULT '',at INTEGER NOT NULL,"
-           "code TEXT NOT NULL DEFAULT '',regen_at INTEGER,promoted_at INTEGER)")
- c.execute('CREATE INDEX IF NOT EXISTS trial_apps_wechat ON trial_apps(wechat)')
- # 后加的两列：老库用 ALTER 补，老数据留空不影响。
- _cols={r[1] for r in c.execute('PRAGMA table_info(trial_apps)')}
- if 'admin_uid' not in _cols:c.execute('ALTER TABLE trial_apps ADD COLUMN admin_uid TEXT')
- if 'name_real' not in _cols:c.execute('ALTER TABLE trial_apps ADD COLUMN name_real TEXT')
- c.execute('CREATE INDEX IF NOT EXISTS trial_apps_name ON trial_apps(circle_name)')
 def info(school):
  with connect() as c:
   cols={r[1] for r in c.execute('PRAGMA table_info(schools)')}

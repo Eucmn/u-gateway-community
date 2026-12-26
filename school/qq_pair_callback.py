@@ -21,11 +21,10 @@ import private_binding
 
 
 def handle(con, circle, bot_id, secret, callback_key, supplied_key, headers, body, *,
-           now=None, school=None, relay_school=None):
-    relay = relay_school is not None
+           now=None, school=None):
     # Include a distinct random key in each registered callback URL. Even QQ's
     # initial challenge must reach the address provisioned for this school/bot.
-    if not relay and (not callback_key or not hmac.compare_digest(callback_key, supplied_key)):
+    if (not callback_key or not hmac.compare_digest(callback_key, supplied_key)):
         return 403, {}
     if headers.get('X-Bot-Appid') != bot_id:
         return 403, {}
@@ -42,8 +41,6 @@ def handle(con, circle, bot_id, secret, callback_key, supplied_key, headers, bod
         return 400, {}
     data = envelope['d']
     if envelope.get('op') == 13:
-        if relay:
-            return 403, {}
         plain = data.get('plain_token')
         stamp = data.get('event_ts')
         if (not isinstance(plain, str) or not 1 <= len(plain) <= 128
@@ -62,19 +59,12 @@ def handle(con, circle, bot_id, secret, callback_key, supplied_key, headers, bod
         clock = time.time() if now is None else now
         if not stamp.isascii() or not stamp.isdecimal() or abs(clock - int(stamp)) > 300:
             return 403, {}
-        if relay:
-            expected = hmac.digest(raw_secret, b'huyou-qq-pair:' + relay_school.encode()
-                                   + b':' + stamp.encode('ascii') + b':' + body, 'sha256')
-            seen = bytes.fromhex(headers.get('X-Huyou-Relay-Signature', ''))
-            if not hmac.compare_digest(expected, seen):
-                return 403, {}
-        else:
-            signature = bytes.fromhex(headers.get('X-Signature-Ed25519', ''))
-            key.public_key().verify(signature, stamp.encode('ascii') + body)
+        signature = bytes.fromhex(headers.get('X-Signature-Ed25519', ''))
+        key.public_key().verify(signature, stamp.encode('ascii') + body)
     except (ValueError, InvalidSignature):
         return 403, {}
     group_event = envelope.get('t')
-    if (not relay and envelope.get('op') == 0
+    if (envelope.get('op') == 0
             and group_event in ('GROUP_AT_MESSAGE_CREATE', 'GROUP_MESSAGE_CREATE')):
         _handle_group_command(bot_id, secret, data, clock, group_event)
         return 200, {'op': 12}
@@ -84,7 +74,7 @@ def handle(con, circle, bot_id, secret, callback_key, supplied_key, headers, bod
             accepted = private_binding.accept_private_event(
                 con, bot_id, envelope.get('t'), data, now=now, circle=circle, school=school,
             )
-    if accepted and not relay:
+    if accepted:
         event_id = data.get('id')
         if isinstance(event_id, str) and event_id and len(event_id) <= 256:
             threading.Thread(
@@ -92,7 +82,7 @@ def handle(con, circle, bot_id, secret, callback_key, supplied_key, headers, bod
                 daemon=True,
             ).start()
     print(f'[qq-pair] bot={bot_id} op={envelope.get("op")} t={envelope.get("t")} accepted={accepted}', flush=True)
-    return (200, {'bound': accepted}) if relay else (200, {'op': 12})
+    return 200, {'op': 12}
 
 
 def _reply_bound(bot_id, secret, openid, event_id):

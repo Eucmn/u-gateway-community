@@ -16,11 +16,9 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 ROOT=Path(__file__).parent
 sys.path.insert(0,str(ROOT.parent/'huyou-login'))
 import bridge
-import channel_submission
 import errlog
 import registry
 import circle_membership
-import circle_enrollment
 import risk_governance
 import risk_governance_ui_asset
 import knowledge
@@ -29,7 +27,7 @@ import persona_custom
 import knowledge_freshness
 import vault
 import tasks
-import activity,collector,service_access,publisher,platform_admin,admin_auth,reply_policy,model_client,move,school_features,anonymous_whitelist
+import activity,collector,publisher,reply_policy,model_client,move,school_features,anonymous_whitelist
 
 # busy-timeout-default: 所有 sqlite 连接默认等 30 秒再报「database is locked」
 # 各模块自己 connect 时没传 timeout，撞上写锁就立刻失败，后台留痕里全是
@@ -48,16 +46,13 @@ import persona_templates
 import persona_lib
 import school_auth
 import school_profile
-import morning_brief
 import school_level
 import qa_engine
-import school_pages
 import anonymous_identity
 import huyou_403_cooldown as upstream_guard
 import move_policy
 import hot_topics
-import channel_images
-import channel_source
+import local_images
 import actor_preferences
 _POOL_CACHE={'at':0,'items':[]}
 
@@ -88,10 +83,8 @@ ENROLLMENTS={}
 KEY_TTL=12*3600
 KEY_KEEP=12
 SCHOOL_PORT=18764
-ADMIN_PORT=18765
 API_KEYS={}
 DENY_LOG={}
-AUTH=admin_auth.AdminAuth(WORK/'super-admin-auth.json')
 CSP=("default-src 'self';base-uri 'none';object-src 'none';frame-ancestors 'none';"
      "form-action 'self';img-src 'self' data: https:;style-src 'self' 'unsafe-inline';"
      "script-src 'self' 'unsafe-inline';connect-src 'self';font-src 'self' data:")
@@ -103,8 +96,6 @@ def issue_key(role,school,port,sid=None):
     mine=sorted([k for k,v in API_KEYS.items() if v['port']==port],key=lambda k:API_KEYS[k]['issued'])
     for k in mine[:-KEY_KEEP]:API_KEYS.pop(k,None)
     return key
-def bind_admin_key(key):
-    API_KEYS[key]={'role':'super_admin','school':CIRCLE,'port':ADMIN_PORT,'issued':time.time()}
 def audit_security(path,port,reason,ip):
     slot=(reason,port);now=time.time()
     if now-DENY_LOG.get(slot,0)<5:return
@@ -144,40 +135,6 @@ def connect():
     try:
         with con:yield con
     finally:con.close()
-def board_warning(session,circle,users):
-    """没有任何板块能发普通帖时返回一句话，正常返回空串。只读，出错就当没有。
-
-    口径必须和 tasks.default_task() 完全一致：非匿名 + 不叫通知 +
-    （没勾「保护」，或者勾了但白名单里有当前发帖账号）。
-    """
-    try:
-        import tasks
-        options=tasks.boards(session,circle)
-        with connect() as con:
-            row=con.execute("SELECT value FROM settings WHERE circle=? AND scope='move'",(circle,)).fetchone()
-        policy=(json.loads(row[0]).get('boards') or {}) if row else {}
-    except Exception:
-        return ''
-    names={str(u.get('userId')):str(u.get('userName') or '') for u in (users or [])}
-    def allowed(b):
-        cfg=policy.get(str(b.get('boardId'))) or {}
-        if not cfg.get('protected'):return True
-        authors=tasks._authors(cfg.get('allowed_authors'))
-        if not authors:return False
-        return any(uid in authors or (nm and nm in authors) for uid,nm in names.items())
-    pool=[b for b in options if not b.get('anonymous') and b.get('boardName')!='通知']
-    if any(allowed(b) for b in pool):return ''
-    if not pool:
-        return '这个圈子没有能发普通帖的板块（只剩匿名板块或「通知」板块），自动发帖不会产出任何内容。'
-    empty=[str(b.get('boardName')) for b in pool
-           if not str((policy.get(str(b.get('boardId'))) or {}).get('allowed_authors') or '').strip()]
-    if empty:
-        return ('这些板块勾了「保护」但白名单是空的，所以谁都不能发帖：%s。'
-                '到「移帖规则 → 圈子动态板块」填上允许发帖的账号，或取消「保护」。' % '、'.join(empty))
-    return ('这些板块勾了「保护」，白名单里没有当前的发帖账号：%s。'
-            '把发帖账号的昵称加进白名单，或取消「保护」。'
-            % '、'.join(str(b.get('boardName')) for b in pool))
-
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
@@ -216,7 +173,6 @@ class Handler(BaseHTTPRequestHandler):
     def deny(self,reason,public='请求被拒绝',log=True):
         if log:audit_security(self.path,self.server.server_port,reason,self.client_address[0])
         return self.send({'error':public},403)
-    def admin_origin(self):return False
     def host_ok(self):
         # Only the local entry point supplies a host and origin policy.
         return False
@@ -228,7 +184,6 @@ class Handler(BaseHTTPRequestHandler):
         return False
     def do_GET(self):
         if not self.host_ok():return self.send({'error':'host'},403)
-        if self.admin_origin():return self.admin_page()
         path, _, query = self.path.partition('?')
         if path in {'/api/comments','/api/config'}:
             try:
@@ -248,28 +203,10 @@ class Handler(BaseHTTPRequestHandler):
             self.path=path
             return self._do_POST_inner(read_body=args)
         return self.school_page()
-    def admin_page(self):
-        """总后台：只认 super_admin 会话，单校 cookie 在这里没有任何作用。"""
-        if self.path=='/admin-login':return self.redirect('/')
-        if self.path!='/':return self.send({'error':'not found'},404)
-        sid,session=AUTH.session(self.headers.get('Cookie'))
-        if not session:return self.send(AUTH.page(),html=True)
-        key=session['key'];bind_admin_key(key)
-        with connect() as con:
-            row=con.execute('SELECT tracking FROM community_ids WHERE circle=?',(CIRCLE,)).fetchone()
-            if not row:
-                tracking='CM-'+secrets.token_hex(10).upper()
-                con.execute('INSERT INTO community_ids VALUES (?,?,?)',(CIRCLE,tracking,int(time.time())))
-            else:tracking=row[0]
-        page=(ROOT/'platform.html').read_text(encoding='utf8')
-        page=page.replace('__API_TOKEN__',key).replace('__COMMUNITY_TRACKING_ID__',tracking)
-        page=page.replace('__SYSTEM_ROLE__','super_admin')
-        page=page.replace('__ADMIN_LOGOUT__','<form action="/admin-logout" method="post"><input type="hidden" name="csrf" value="'+key+'"><button class="secondary">退出登录</button></form>')
-        return self.send(page,html=True)
     def school_page(self):
-        if self.path.startswith('/channel-image/'):
-            name=self.path.split('?',1)[0][len('/channel-image/'):]
-            got=channel_images.serve_file(SCHOOL_ID,name)
+        if self.path.startswith('/local-image/'):
+            name=self.path.split('?',1)[0][len('/local-image/'):]
+            got=local_images.serve_file(SCHOOL_ID,name)
             if not got:return self.send({'error':'不存在'},404)
             path,mime=got
             data=path.read_bytes()
@@ -335,34 +272,15 @@ class Handler(BaseHTTPRequestHandler):
             import setup_multi
             return self.send(setup_multi.page(issue_key('school_admin',school,SCHOOL_PORT,sid),meta['name'],state),html=True)
         key=issue_key('school_admin',school,SCHOOL_PORT,sid)
-        page=release_file(school,meta.get('legacy')).read_text(encoding='utf8').replace('id="tenant">__SCHOOL_NAME__', 'id="tenant">'+html.escape(str(meta.get('name') or ''))).replace('__API_TOKEN__',key).replace('__COMMUNITY_TRACKING_ID__',row[0] if row else '').replace('__SYSTEM_ROLE__','school_admin').replace('__ADMIN_LOGOUT__','').replace('__SCHOOL_BETA__','1' if meta.get('beta') else '0').replace('__BUILD_FP__','local').replace('__SCHOOL_NAME__',json.dumps(str(meta.get('name') or ''),ensure_ascii=False)[1:-1].replace('<',chr(92)+'u003c'))
+        page=release_file(school,meta.get('legacy')).read_text(encoding='utf8').replace('id="tenant">__SCHOOL_NAME__', 'id="tenant">'+html.escape(str(meta.get('name') or ''))).replace('__API_TOKEN__',key).replace('__COMMUNITY_TRACKING_ID__',row[0] if row else '').replace('__SYSTEM_ROLE__','school_admin').replace('__SCHOOL_BETA__','1' if meta.get('beta') else '0').replace('__BUILD_FP__','local').replace('__SCHOOL_NAME__',json.dumps(str(meta.get('name') or ''),ensure_ascii=False)[1:-1].replace('<',chr(92)+'u003c'))
         page=page.replace('__LOCK_STATE__','0').replace('__LOCAL_BOUND__','1' if CIRCLE else '0')
         page=page.replace('__LOCAL_BACKGROUND__','已允许' if CIRCLE and os.environ.get('HUYOU_BACKGROUND')=='1' else '未启动')
-        risk_script=risk_governance_ui_asset.SCRIPT.replace('__RISK_TOKEN__',key)
-        if morning_brief.available(school):
-            page=page.replace('<html ','<html data-brief-pilot ',1)
-            brief_script=morning_brief.UI.replace('__BRIEF_TOKEN__',json.dumps(key)).replace(
-                '__BRIEF_TITLE__',json.dumps(str(meta.get('name') or '')).replace('<','\\u003c'))
-            page+='<script>'+brief_script+'</script>'
+        uid = str(bridge.SESSION.uid or '') if CIRCLE and bridge.SESSION.authorized else ''
+        admin_script = '<script>window.localAdminId=' + json.dumps(uid).replace('<','\\u003c') + ';</script>'
+        page = page.replace('<meta charset="utf-8">', '<meta charset="utf-8">'+admin_script, 1)
+        import submission_ui
+        risk_script=risk_governance_ui_asset.SCRIPT.replace('__RISK_TOKEN__',key) + ';\n' + submission_ui.SCRIPT
         return self.send(page+'<script>'+risk_script+'</script>',html=True)
-    def school_api(self):return self.send({'error':'请重新登录'},403)
-    def security_report(self):
-        sid,session=AUTH.session(self.headers.get('Cookie'))
-        now=time.time()
-        keys=list(API_KEYS.values())
-        denied=[]
-        try:
-            with connect() as con:
-                for at,detail in con.execute("SELECT at,detail FROM events WHERE circle='__platform__' AND category='security' ORDER BY id DESC LIMIT 50"):
-                    try:denied.append({'at':at,**json.loads(detail)})
-                    except Exception:pass
-        except Exception:errlog.note('读取平台安全记录失败')
-        return {'session':{'issued':int(session['issued']) if session else 0,'expires':int(session['expires']) if session else 0,'now':int(now)},
-                'keys':{'admin':len([k for k in keys if k['port']==ADMIN_PORT]),'school':len([k for k in keys if k['port']==SCHOOL_PORT]),'ttl':KEY_TTL,'keep':KEY_KEEP},
-                'denied':denied,
-                'facts':{'bind':'127.0.0.1','admin_port':ADMIN_PORT,'school_port':SCHOOL_PORT,
-                         'session_ttl':admin_auth.SESSION_TTL,'nonce_ttl':admin_auth.NONCE_TTL,
-                         'key_ttl':KEY_TTL,'key_keep':KEY_KEEP}}
     def do_POST(self):
         global PENDING_AUTH,CIRCLE
         # 慢请求留痕：超过 1 秒的接口打到日志里，方便定位页面为什么转圈
@@ -382,39 +300,12 @@ class Handler(BaseHTTPRequestHandler):
         global PENDING_AUTH,CIRCLE
         if not self.host_ok():return self.deny('来源主机无效:'+str(self.headers.get('Host'))[:60],'请用 127.0.0.1 或 localhost 访问')
         if not self.origin_ok():return self.deny('跨站来源 origin='+str(self.headers.get('Origin'))[:60]+' host='+str(self.headers.get('Host'))[:40],'来源校验未通过，请刷新页面后重试')
-        if self.path == '/api/channel-submission':
-            try:
-                length=int(self.headers.get('Content-Length','0'))
-            except ValueError:
-                return self.send({'error':'请求无效'},400)
-            if not 0<length<=16000:
-                return self.send({'error':'请求过大'},413)
-            try:
-                body=json.loads(self.rfile.read(length) or '{}')
-                if not isinstance(body,dict):raise ValueError('请求无效')
-                action=str(body.get('action') or '')
-                if action=='list':
-                    with connect() as con:result=channel_submission.listing(con,CIRCLE,body.get('limit') or 500)
-                elif action=='images':
-                    result=channel_submission.images(bridge.SESSION,CIRCLE,body.get('feed_ids') or [])
-                elif action=='bot_config':
-                    with connect() as con:result=channel_submission.bot_config(con,CIRCLE)
-                elif action=='huyou_status':
-                    result=channel_submission.huyou_billing(SCHOOL_ID)
-                else:raise ValueError('未知操作')
-            except (ValueError,TypeError) as e:
-                return self.send({'error':str(e)},400)
-            except Exception as e:
-                errlog.note('投稿来源读取失败：'+type(e).__name__)
-                return self.send({'error':'投稿来源暂时不可用'},500)
-            return self.send(result)
-        if self.path.startswith(('/api/qq-pair/', '/api/qq-pair-relay/')):
+        if self.path.startswith('/api/qq-pair/'):
             import notification_registry
             import notify
             import qq_pair_callback
             parts = self.path.split('/')
-            relay = parts[2] == 'qq-pair-relay'
-            if len(parts) != (5 if relay else 6) or parts[3] != SCHOOL_ID or not CIRCLE:
+            if len(parts) != 6 or parts[3] != SCHOOL_ID or not CIRCLE:
                 return self.send({}, 404)
             try:
                 length = int(self.headers.get('Content-Length', '0'))
@@ -427,57 +318,32 @@ class Handler(BaseHTTPRequestHandler):
             with connect() as con:
                 config = notification_registry.load(con, CIRCLE, notify.load(con, CIRCLE))
                 bot = config['bots'].get(parts[4])
-                if not bot:
+                payload = self.rfile.read(length)
+                if not bot or not notification_registry.callback_current(bot):
                     return self.send({}, 404)
                 status, result = qq_pair_callback.handle(
                     con, CIRCLE, parts[4], bot['secret'], bot.get('callback_key'),
-                    '' if relay else parts[5], self.headers, self.rfile.read(length),
-                    school=SCHOOL_ID, relay_school=SCHOOL_ID if relay else None,
+                    parts[5], self.headers, payload, school=SCHOOL_ID,
                 )
             return self.send(result, status)
-        if self.admin_origin() and self.path in {'/admin-login','/admin-logout'}:
-            length=int(self.headers.get('Content-Length',0))
-            if length>2048:return self.send({'error':'请求过大'},413)
-            form=urllib.parse.parse_qs(self.rfile.read(length).decode('utf-8'))
-            if self.path=='/admin-logout':
-                sid,session=AUTH.session(self.headers.get('Cookie'))
-                if not session or form.get('csrf',[''])[0]!=session['key']:return self.send({'error':'会话无效'},403)
-                AUTH.drop(sid);API_KEYS.pop(session['key'],None)
-                return self.redirect('/','super_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0')
-            ip=self.client_address[0]
-            if AUTH.blocked(ip):return self.send(AUTH.page('尝试过多，请5分钟后再试'),429,html=True)
-            if not AUTH.use_nonce(form.get('nonce',[''])[0]):
-                return self.send(AUTH.page('页面已失效，请刷新重试'),400,html=True)
-            password=form.get('password',[''])[0]
-            if not AUTH.configured():
-                return self.send(AUTH.setup_page(),403,html=True)
-            if not AUTH.verify(password):
-                AUTH.failed(ip);return self.send(AUTH.page('密码不正确'),401,html=True)
-            AUTH.failures.pop(ip,None);sid,session=AUTH.create_session();bind_admin_key(session['key'])
-            return self.redirect('/','super_admin='+sid+'; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000')
-        if not self.admin_origin() and self.path in {'/api/school-verify','/api/school-register','/api/school-signup','/api/school-login','/api/school-logout'}:
-            return self.school_api()
         sid,bound_school=registry.session(self.headers.get('Cookie'))
         if not sid or bound_school!=SCHOOL_ID:return self.deny('学校会话无效','请重新登录',log=False)
         key=self.headers.get('X-Api-Key');principal=API_KEYS.get(key)
         if principal and (principal.get('port')!=self.server.server_port or time.time()-principal['issued']>KEY_TTL):
             if key:API_KEYS.pop(key,None)
             return self.deny('凭据来源入口或有效期不符','当前入口不接受该凭据')
-        if self.admin_origin():
-            sid,session=AUTH.session(self.headers.get('Cookie'))
-            if not session or not principal or not hmac.compare_digest(str(key),str(session['key'])) or principal['role']!='super_admin':
-                return self.deny('超级管理员会话无效','请登录超级管理员后台',log=bool(principal or session))
-        elif not principal:return self.deny('缺少有效凭据','后台已更新，请刷新页面后重试',log=False)
+        if not principal:return self.deny('缺少有效凭据','后台已更新，请刷新页面后重试',log=False)
         elif principal['role']!='school_admin':return self.deny('角色与入口不匹配','当前入口不接受该凭据')
         length=int(self.headers.get('Content-Length',0))
         if self.path == '/api/keyword-image':
             max_body = 4 * ((8 * 1024 * 1024 + 2) // 3) + 1024
             if length > max_body:
                 return self.send({'error':'图片太大，请控制在 8MB 以内'},413)
-        elif length > (8*1024*1024 if self.path=='/api/avatar-upload' else 11_200_000 if self.path=='/api/morning-brief' else 16000):
+        elif length > (8*1024*1024 if self.path=='/api/avatar-upload' else 131072 if self.path in ('/api/qq-submission','/api/hot-topics') else 16000):
             return self.send({'error':'too large'},413)
         try:
             body=read_body if read_body is not None else json.loads(self.rfile.read(length) or '{}')
+            if not isinstance(body,dict):return self.send({'error':'请求格式错误'},400)
             # Historical records only read the tenant database. Keep existing auth checks.
             ready = DB in _SCHEMA_DONE
             library_read = (self.path == '/api/hot-topics' and body.get('action','list') == 'list'
@@ -496,13 +362,6 @@ class Handler(BaseHTTPRequestHandler):
                 if _queue_wait>0.5:print('[queue] %s %.2fs'%(self.path,_queue_wait),flush=True)
                 principal=API_KEYS.get(self.headers.get('X-Api-Key'))
                 if not principal:return self.deny('会话凭据已失效','请重新登录',log=False)
-                if self.path=='/api/platform':
-                    if principal['role']!='super_admin':return self.deny('非超管调用总后台接口','仅超级管理员可管理总后台')
-                    if body.get('action')=='security':return self.send(self.security_report())
-                    try:
-                        with connect() as con:result=platform_admin.handle(con,body)
-                    except ValueError as e:return self.send({'error':str(e)},400)
-                    return self.send(result)
                 school_id=principal['school']
                 with registry.connect() as con:
                     try:
@@ -512,14 +371,12 @@ class Handler(BaseHTTPRequestHandler):
                 if bound_school!=school_id or principal.get('sid')!=sid:
                     return self.deny('页面会话已变更','圈子已切换，请刷新页面',log=False)
                 if school_id!=SCHOOL_ID:
-                    return self.send({'error':'该学校后台正在开通中，请联系超级管理员'},403)
+                    return self.send({'error':'当前会话不属于本实例'},403)
                 access=registry.access(school_id)
                 if not access['active']:
                     return self.send({'error':'学校已停用'},403)
                 if self.path=='/api/lock-state':
                     return self.send({'locked':False})
-                if self.path=='/api/workspaces':
-                    return self.send({'error':'仅支持当前学校'},404)
                 if not school_features.open_for(registry.info(school_id)['beta'],self.path,body):return self.send({'error':school_features.DENY},403)
                 with registry.connect() as reg:forced=school_auth.must_change(reg,owner)
                 if forced and self.path!='/api/school-password':return self.send({'error':'请先修改密码'},403)
@@ -544,7 +401,6 @@ class Handler(BaseHTTPRequestHandler):
                     except ValueError as e:return self.send({'error':str(e)},400)
                     return self.send({'ok':True,'dropped':dropped})
                 if self.path=='/api/notices':
-                    # 站内信：总后台写给圈主的话，存在共用登记库里。
                     # 服务过期也允许读，不然「快到期了请联系管理员」这句话永远看不到。
                     import notices
                     act=str(body.get('action') or 'list')
@@ -625,7 +481,7 @@ class Handler(BaseHTTPRequestHandler):
                         login={}
                     fresh=bool(login.get('at') and time.time()-int(login['at'])<420)
                     login_state=('online' if login.get('online') else 'offline') if fresh else ('restricted' if upstream_guard.list_restricted() else 'checking')
-                    return self.send({'lock':{'locked':False},'login_state':login_state,'login_checked_at':login.get('at'),'stats':stats,'totals':totals,'features':features,'access':access,'lifecycle':access.get('lifecycle'),'background':os.environ.get('HUYOU_BACKGROUND')=='1','system_role':principal['role'],'school_name':school[0] if school else platform_admin.OWN_NAME,'authorized':bridge.SESSION.authorized,'uid':bridge.SESSION.uid,'models':split_models,'model_configured':effective_ready,'model':model_client.model_name(effective_model),'model_source':effective_source,'model_label':('总后台 · ' if effective_source=='platform' else '')+model_client.PROVIDERS[model_client.provider_of(effective_model)]['label'],'collector':scan,'tracking':tracking[0] if tracking else '','setup':setup,'profile_confirmed':bool(_prof.get('confirmed')),'profile_level':_prof.get('level') or ''})
+                    return self.send({'lock':{'locked':False},'login_state':login_state,'login_checked_at':login.get('at'),'stats':stats,'totals':totals,'features':features,'access':access,'lifecycle':access.get('lifecycle'),'background':os.environ.get('HUYOU_BACKGROUND')=='1','system_role':principal['role'],'school_name':school[0] if school else '本地圈子','authorized':bridge.SESSION.authorized,'uid':bridge.SESSION.uid,'models':split_models,'model_configured':effective_ready,'model':model_client.model_name(effective_model),'model_source':effective_source,'model_label':model_client.PROVIDERS[model_client.provider_of(effective_model)]['label'],'collector':scan,'tracking':tracking[0] if tracking else '','setup':setup,'profile_confirmed':bool(_prof.get('confirmed')),'profile_level':_prof.get('level') or ''})
                 if self.path=='/api/auth':
                     action=body.get('action','status')
                     if action=='logout':
@@ -699,7 +555,6 @@ class Handler(BaseHTTPRequestHandler):
                     try:registry.bind(SCHOOL_ID,chosen)
                     except ValueError as e:return self.send({'error':str(e)},400)
                     CIRCLE=chosen
-                    # 空学校转正：把占位名换成真实圈子名，前端和总后台都不用再看到「待绑定圈子」。
                     _nm=''
                     try:
                         _nm=next((str(x.get('circleName') or '') for x in (r.get('data') or {}).get('list',[])
@@ -723,28 +578,13 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send({'error':str(e)},400)
                     return self.send(result)
                 if self.path=='/api/activity':
-                    import urllib.error as http_errors
-                    try:
-                        with connect() as con:admin_only=fp.PAUSED and activity.cfg(con,CIRCLE,'posting').get('anonymous_use_admin')
-                        users=anonymous_identity.users(bridge.SESSION,CIRCLE,minimum=0,require_fresh=True,fallback_actor=str(bridge.SESSION.uid) if admin_only else '')
-                    except (http_errors.URLError,TimeoutError,ValueError) as exc:
-                        print('[activity] local view',type(exc).__name__,getattr(exc,'code',None),flush=True)
-                        with connect() as con:
-                            cfg=activity.posting_form(con,CIRCLE)
-                            result={k:cfg[k] for k in ('enabled','anonymous_enabled','anonymous_use_admin','anonymous_province','normal_daily_limit','anonymous_daily_limit','normal_review','anonymous_review','start_hour','end_hour','anonymous_start_hour','anonymous_end_hour') if k in cfg}
-                            result.setdefault('normal_daily_limit',30)
-                            result.setdefault('anonymous_daily_limit',activity.anonymous_rotation.DEFAULT_PER_NIGHT)
-                        result.update(items=[],slots=[],anonymous_slots=[],degraded=True,
-                            anonymous_cap=activity.anonymous_rotation.MAX_PER_NIGHT,
-                            board_error='平台账号列表暂不可用，当前仅展示本地配置，未重新生成排期。')
-                        with connect() as con:result['anon_pause']=anonymous_whitelist.current_pause(con,CIRCLE)
-                        result['anon_check_allowed']=anonymous_whitelist.check_window()
-                        return self.send(result)
                     with connect() as con:
-                        result=activity.plan(con,CIRCLE,users)
-                        result['anon_pause']=anonymous_whitelist.current_pause(con,CIRCLE)
-                    result['anon_check_allowed']=anonymous_whitelist.check_window()
-                    result['board_error']='' if fp.PAUSED else board_warning(bridge.SESSION,CIRCLE,users)
+                        uid = str(bridge.SESSION.uid or '') if bridge.SESSION.authorized else ''
+                        users = [{'userId': uid, 'userName': '管理员'}] if uid else []
+                        result = activity.plan(con,CIRCLE,users)
+                        result['anon_pause'] = anonymous_whitelist.current_pause(con,CIRCLE)
+                    result['anon_check_allowed'] = anonymous_whitelist.check_window()
+                    result['board_error'] = '' if uid else '请先登录本圈管理员账号。'
                     return self.send(result)
                 if self.path=='/api/knowledge/learning':
                     try:
@@ -759,11 +599,6 @@ class Handler(BaseHTTPRequestHandler):
                         with connect() as audit:audit.execute('INSERT INTO events(circle,category,at,detail) VALUES(?,?,?,?)',(CIRCLE,'knowledge',int(time.time()),json.dumps({'action':'资料整理','result':'失败','reason':str(e)},ensure_ascii=False)))
                         return self.send({'error':str(e)},400)
                     return self.send(result)
-                if self.path=='/api/channel-source':
-                    try:
-                        return self.send(channel_source.handle(SCHOOL_ID,CIRCLE,body))
-                    except ValueError as e:
-                        return self.send({'error':str(e)},400)
                 if self.path=='/api/hot-topics':
                     if library_read:
                         try:
@@ -789,6 +624,14 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         with connect() as con:result=tasks.handle(bridge.SESSION,con,CIRCLE,body)
                     except (ValueError,TypeError) as e:return self.send({'error':str(e)},400)
+                    return self.send(result)
+                if self.path == '/api/qq-submission':
+                    import channel_submission
+                    try:
+                        with connect() as con:
+                            result = channel_submission.manage(bridge.SESSION, con, CIRCLE, body)
+                    except (ValueError,TypeError) as exc:
+                        return self.send({'error':str(exc)},400)
                     return self.send(result)
                 if self.path == '/api/qq-post-share':
                     import qq_post_share
@@ -828,8 +671,6 @@ class Handler(BaseHTTPRequestHandler):
                         with connect() as con:result=auto_identity.handle(con,CIRCLE,body)
                     except ValueError as error:return self.send({'error':str(error)},400)
                     return self.send(result)
-                if self.path in {'/api/model-usage','/api/credit'}:
-                    return self.send({'error':'此本地实例不提供云端计费服务'},404)
                 if self.path=='/api/school-models':
                     import school_models
                     try:
@@ -852,28 +693,6 @@ class Handler(BaseHTTPRequestHandler):
                         with connect() as con:result=school_models.handle(con,CIRCLE,WORK/'model-key.dpapi',dict(body,action='save',purpose='text'))
                     except ValueError as error:return self.send({'error':str(error)},400)
                     return self.send(result)
-                if self.path=='/api/morning-brief' and morning_brief.available(school_id):
-                    title=str(registry.info(school_id).get('name') or '')
-                    try:
-                        with connect() as con:
-                            action=body.get('action','status')
-                            if action=='accounts':
-                                return self.send(morning_brief.accounts(bridge.SESSION,con,CIRCLE))
-                            if action=='preview':
-                                return self.send(morning_brief.preview(con,CIRCLE,title,body))
-                            if action=='preview_status':
-                                return self.send(morning_brief.preview_status(body))
-                            if action=='save':
-                                morning_brief.save(bridge.SESSION,con,CIRCLE,body,title)
-                                con.commit()
-                            elif action=='upload_qr':
-                                morning_brief.upload_qr(con,CIRCLE,body.get('qr'))
-                                con.commit()
-                            elif action!='status':
-                                raise ValueError('每日早报操作无效')
-                            return self.send(morning_brief.status(con,CIRCLE,title))
-                    except ValueError as error:
-                        return self.send({'error':str(error)},400)
                 if self.path=='/api/config':
                     scope=str(body.get('scope',''))
                     if scope not in {'model','vision','posting','qa','governance','contact','collector','admin_ai','move','comment','school_profile','notify'} and not (scope.startswith('actor:') and scope[6:].isdigit()):return self.send({'error':'配置类别无效'},400)
@@ -895,11 +714,10 @@ class Handler(BaseHTTPRequestHandler):
                             if not isinstance(value,dict):return self.send({'error':'配置格式错误'},400)
                             try:
                                 if scope=='posting':
-                                    if fp.PAUSED:
-                                        original=activity.posting_form(con,CIRCLE)
-                                        for field in ('enabled','normal_daily_limit','normal_review','start_hour','end_hour'):
-                                            if field in original:value[field]=original[field]
-                                        if value.get('anonymous_enabled') and not value.get('anonymous_use_admin'):raise ValueError(fp.MESSAGE)
+                                    if (value.get('enabled') or value.get('normal_daily_limit',0) not in (None,0,'0')
+                                            or value.get('anonymous_use_admin',True) is not True):
+                                        raise ValueError('单校版只支持管理员匿名发帖')
+                                    value.update(enabled=False,normal_daily_limit=0,anonymous_use_admin=True)
                                     value,_posting_deferred=activity.posting_save(con,CIRCLE,value)
                                     if _posting_before.get('anonymous_enabled') and not value.get('anonymous_enabled'):
                                         import publication_queue
@@ -1055,15 +873,17 @@ class Handler(BaseHTTPRequestHandler):
                                 bot = str(body.get('id') or '')
                                 if bot not in state['bots']:
                                     raise ValueError('请选择本校机器人')
-                                bot_config = state['bots'][bot]
-                                if not bot_config.get('callback_key'):
-                                    bot_config['callback_key'] = secrets.token_urlsafe(24)
-                                    notifications.save(con, CIRCLE, state)
-                                origin=os.environ.get('HUYOU_PUBLIC_ORIGIN','')
+                                origin = os.environ.get('HUYOU_PUBLIC_ORIGIN','')
                                 if not origin:
-                                    return self.send({'error':'请配置可接收回调的 HTTPS 地址'},400)
-                                callback = (origin+'/api/qq-pair/'
-                                            + SCHOOL_ID + '/' + bot + '/' + bot_config['callback_key'])
+                                    return self.send({'error':'请先设置本部署的公网 HTTPS 地址 HUYOU_PUBLIC_ORIGIN 并重启，局域网地址不能接收 QQ 回调。'},400)
+                                bot_config = state['bots'][bot]
+                                if not notifications.callback_current(bot_config):
+                                    bot_config['callback_key'] = secrets.token_urlsafe(24)
+                                    bot_config['callback_origin'] = origin
+                                    bot_config.pop('webhook_verified', None)
+                                    bot_config.pop('webhook_verified_at', None)
+                                    notifications.save(con, CIRCLE, state)
+                                callback = origin + '/api/qq-pair/' + SCHOOL_ID + '/' + bot + '/' + bot_config['callback_key']
                                 if action == 'pair_setup':
                                     con.commit()
                                     return self.send({'callback': callback})
@@ -1645,13 +1465,6 @@ def background_collect():
                     if not seen:
                         con.execute('INSERT INTO events(circle,category,at,detail) VALUES(?,?,?,?)',(CIRCLE,'posting',int(time.time()),json.dumps({'action':'自动生成草稿','result':'失败','reason':msg},ensure_ascii=False)));con.commit()
             except Exception:errlog.note('自动生成草稿没写进记录')
-        if morning_brief.available(SCHOOL_ID) and CIRCLE and bridge.SESSION.authorized:
-            try:
-                if registry.access(SCHOOL_ID)['active']:
-                    with connect() as con:
-                        morning_brief.tick(bridge.SESSION,con,CIRCLE,str(registry.info(SCHOOL_ID).get('name') or ''))
-            except Exception:
-                errlog.note('每日早报任务失败')
         # 自动评论：到点的任务跑一条就收工。用自己的连接、不持 LOCK，
         # 跟自动巡检一样，避免发评论时把页面请求堵住。
         try:
@@ -1773,8 +1586,6 @@ def start_workers():
         return
     def security_purge():
         while True:
-            try:AUTH.purge()
-            except Exception:errlog.note('清理过期登录会话失败')
             try:school_auth.AUTH.purge()
             except Exception:errlog.note('清理过期学校会话失败')
             time.sleep(60)

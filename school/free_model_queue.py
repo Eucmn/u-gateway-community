@@ -13,7 +13,6 @@ import sqlite3
 import time
 
 DB = Path((_data_home() + '/school/free-model-queue.sqlite3'))
-REGISTRY = Path((_data_home() + '/registry/registry.sqlite3'))
 LEASE = 150
 _unit = ContextVar("free_logical_unit", default=None)
 TICKET_TTL = 150
@@ -36,19 +35,6 @@ def _connect(path):
     con.commit()
     return con
 
-
-def tool_paid(school, now, path=REGISTRY):
-    """Read effective tool entitlement. Model spending is irrelevant to this check."""
-    with closing(sqlite3.connect(f'file:{path}?mode=ro',uri=True,timeout=2)) as con:
-        return con.execute(
-            """SELECT 1 FROM circle_billing b
-               JOIN schools s ON s.id=b.school
-               JOIN school_cards k ON k.school=s.id
-               JOIN service_access a ON a.circle=s.id
-               WHERE b.school=? AND b.paid=1 AND k.used=1 AND s.suspended=0
-                 AND s.archived=0 AND a.opened<=? AND a.expires>?""",
-            (school,now,now),
-        ).fetchone() is not None
 
 
 def acquire(upstream, school, urgent, now, path=DB, *, paid=False):
@@ -132,7 +118,7 @@ def admission(upstream, school, urgent):
                     raise Waiting('免费模型上游限流，等待恢复')
                 lease=_renew(upstream,old,now)
             else:
-                lease=acquire(upstream,school,urgent,now,paid=tool_paid(school,now))
+                lease=acquire(upstream,school,urgent,now)
         except sqlite3.Error as exc:
             logging.getLogger(__name__).exception('免费模型准入数据库操作失败')
             raise Waiting('免费模型排队暂不可用') from exc

@@ -181,8 +181,8 @@ def _review_rules(con, circle, key_path, text, now, kind, rules, *, local_scope=
         'school': {'name': subject_policy._core_name(material_store.school_name(con, circle) or subject_policy._cross_terms()[0]), 'aliases': _host_aliases(con, circle), 'city': subject_policy.school_city(subject_policy._cross_terms()[0]), 'level': school_level.level(con, circle), 'majors': profile.get('majors', []),
                    'subjects': profile.get('subjects', [])},
     }
-    if _source_type in ('local_history','local_channel'):
-        _notes += '\n当前日期：%d年%02d月%02d日（第%d月，北京时间）。本条是本校历史/频道素材，仅豁免本校具体校情，校历时令仍须核验。' % (
+    if _source_type == 'local_history':
+        _notes += '\n当前日期：%d年%02d月%02d日（第%d月，北京时间）。本条是本校历史素材，仅豁免本校具体校情，校历时令仍须核验。' % (
             _stamp.year, _stamp.month, _stamp.day, _stamp.month)
     else:
         _notes += ('\n当前日期：%d年%02d月%02d日（第%d月，北京时间）。'

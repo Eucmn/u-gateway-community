@@ -6,8 +6,6 @@
 !school/*.html
 !huyou-login
 !huyou-login/*.py
-!credit
-!credit/*.py
 !LICENSE
 **/__pycache__/
 **/*.key

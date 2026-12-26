@@ -8,7 +8,6 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY run.py LICENSE ./
 COPY school/*.html school/*.py ./school/
 COPY huyou-login/*.py ./huyou-login/
-COPY credit/*.py ./credit/
 USER operator
 EXPOSE 8765
 ENTRYPOINT ["python", "run.py", "--host", "0.0.0.0", "--port", "8765"]

@@ -93,13 +93,13 @@ def _prepare(images):
     任何一张图处理不了就整条不带图 —— 宁可少一张图，也不发没审过的图。
     """
     from PIL import Image
-    import channel_images
+    import local_images
     out=[]
     for pic in images[:MAX_IMAGES]:
         url=str((pic or {}).get('url') or '')
         if not url:continue
         try:
-            raw=channel_images.read_local(pic)
+            raw=local_images.read_local(pic)
             if raw is None:raw=_fetch(url)
         except Exception as e:
             return [],'配图下载失败（%s），这条先只发文字'%type(e).__name__

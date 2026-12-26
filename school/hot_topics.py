@@ -1,23 +1,17 @@
 import filler_pause as fp
-import json,time,secrets,re,urllib.request,urllib.error,datetime
-from difflib import SequenceMatcher
+import json,time,secrets,datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 import hashlib,hmac,base64
-import humanize
-import vision
-import vault
-import model_client
-import source_editor
 
 _SCHEDULE_CONFIRM_SECRET=secrets.token_bytes(32)
 
 
 
 def _next_manual_slot(con, circle, kind, now):
-    """Strictly isolate target queue by kind ('anonymous' vs 'normal'),
-    prioritize current cycle -> next cycle, and reject when both cycles are full."""
-    qkind = 'anonymous' if str(kind) == 'anonymous' else 'normal'
+    if kind != 'anonymous':
+        raise ValueError('只支持匿名发帖')
+    qkind = kind
     msg_both_full = '当期与下一期排期均已满，请先移除已有排期后再添加'
     import activity, queue_snapshot, manual_schedule, post_schedule
     settings = activity.cfg(con, circle, 'posting')
@@ -40,9 +34,9 @@ def _next_manual_slot(con, circle, kind, now):
     full_next = (not elig_next) or all(post_schedule.slot_occupant(con, circle, qkind, day_next, at) for at in elig_next)
     if (elig_cur or elig_next) and full_cur and full_next:
         return {'full': True, 'slot_at': None, 'remaining': 0, 'kind': qkind, 'cycle': None, 'day': None, 'message': msg_both_full}
-    enabled = settings.get('anonymous_enabled' if qkind == 'anonymous' else 'enabled')
+    enabled = settings.get('anonymous_enabled')
     if planned_cur or planned_next or enabled:
-        label = '匿名' if qkind == 'anonymous' else '普通'
+        label = '匿名'
         message = f'当期与下一期均没有可用的{label}发帖时点' if (planned_cur or planned_next or now >= end_cur) else f'当前还没有可用的{label}排点，请等待排期生成'
         return {'full': False, 'slot_at': None, 'remaining': 0, 'kind': qkind, 'cycle': None, 'day': None, 'message': message}
     return {'full': False, 'slot_at': None, 'remaining': 0, 'kind': qkind, 'cycle': None, 'day': None}
@@ -81,139 +75,39 @@ def image_url(value):
     if u.scheme!="https" or not u.hostname or not u.hostname.endswith(".cdn.sohucs.com") or u.username or u.password or u.port not in (None,443):return ""
     return value
 
-def images(feed):
-    result=[]
-    for pic in (feed.get("picFeed") or {}).get("pics",[])[:9]:
-        original=image_url(pic.get("rp") or pic.get("bp") or pic.get("tp"))
-        thumb=image_url(pic.get("tp") or pic.get("bp") or pic.get("rp"))
-        if original and thumb:result.append({"url":original,"thumbnail":thumb,"width":pic.get("bw"),"height":pic.get("bh")})
-    return result
-
-RULE='hot-topic-v2'
-
-def _decode(raw):
-    for enc in ('utf-8','gbk','gb18030'):
-        try:return raw.decode(enc)
-        except Exception:pass
-    return raw.decode('utf-8','ignore')
-
-def _meta(text,*names):
-    import html as _html
-    for name in names:
-        for pat in (r'<meta[^>]+(?:property|name)=["\']%s["\'][^>]*?content=["\'](.*?)["\']',
-                    r'<meta[^>]+content=["\'](.*?)["\'][^>]*?(?:property|name)=["\']%s["\']'):
-            m=re.search(pat%re.escape(name),text,re.I|re.S)
-            if m:return _html.unescape(m.group(1)).strip()
-    return ''
-
-URL_PAT=re.compile(r'https?://[^\s<>"\'，。；：！？、（）【】《》]+',re.I)
-
-def pick_url(text):
-    """从一段分享文字里把真正的链接揪出来。
-
-    狐友点分享复制出来的是一整段「帖子第一句 | 狐友 https://...」，
-    直接当网址解析会失败，所以先剥出 http(s) 开头那一段。
-    """
-    m=URL_PAT.search(str(text or ''))
-    return m.group(0).rstrip('.,;:!?)]}>\'"') if m else ''
-
-def feed_id_of(url):
-    """狐友自家帖子链接里带着帖子编号；不是狐友链接就返回空串。"""
-    u=urlsplit(url or '')
-    host=(u.hostname or '').lower()
-    if host!='sohu.com' and not host.endswith('.sohu.com'):return ''
-    from urllib.parse import parse_qs
-    q=parse_qs(u.query)
-    for key in ('feedDetail','feed_id','feedId'):
-        v=(q.get(key) or [''])[0]
-        if v.isdigit():return v
-    return ''
-
-def link_content(value,session=None):
-    """把粘进来的链接，或者一整段分享文字，抓成一段可用的素材文字。"""
-    text=str(value or '').strip()
-    if not text:raise ValueError('请粘贴帖子链接')
-    if '小程序://' in text:
-        raise ValueError('小程序链接读不出内容，请把帖子文字复制到下面的框里')
-    url=pick_url(text)
-    if not url:raise ValueError('没找到链接，请把帖子的文字复制到下面的框里')
-    fid=feed_id_of(url)
-    if fid:
-        # 狐友的网页是纯前端渲染的，爬网页只能拿到「校园生活从狐友开始」这种标题。
-        # 要正文只能走接口。
-        if session is None:raise ValueError('读取狐友帖子需要先登录管理员账号')
-        try:r=session.core('/v7/feeds/show',{'feed_id':fid})
-        except Exception:raise ValueError('打不开这条帖子，请把文字复制下来贴到下面的框里')
-        feed=((r.get('data') or {}).get('sourceFeed') or {})
-        content=re.sub(r'\s+',' ',str(feed.get('content') or '')).strip()
-        if not content:raise ValueError('这条帖子读不出文字，请把文字复制下来贴到下面的框里')
-        pics=images(feed)
-        return {'content':content[:3000],'title':content[:60],'image':pics[0]['url'] if pics else '','images':[{'url':p['url'],'thumbnail':p['thumbnail'],'width':p['width'],'height':p['height']} for p in pics[:9]],'url':url}
-    u=urlsplit(url)
-    if u.scheme not in ('http','https') or not u.hostname:
-        raise ValueError('请粘贴帖子链接')
-    req=urllib.request.Request(str(url).strip(),headers={'User-Agent':'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36','Accept-Language':'zh-CN,zh;q=0.9'})
-    try:raw=urllib.request.urlopen(req,timeout=12).read()
-    except Exception:raise ValueError('打不开这个链接，可能需要登录，或者网络不通')
-    text=_decode(raw)
-    if not text:raise ValueError('链接内容读不出来')
-    content=_meta(text,'og:description','description','twitter:description')
-    title=_meta(text,'og:title','twitter:title')
-    if not title:
-        m=re.search(r'<title[^>]*>(.*?)</title>',text,re.I|re.S)
-        if m:title=re.sub(r'\s+',' ',m.group(1)).strip()
-    if not content:
-        m=re.search(r'<p[^>]*>(.*?)</p>',text,re.I|re.S)
-        if m:content=re.sub(r'<[^>]+>','',m.group(1)).strip()
-    content=re.sub(r'\s+',' ',content or '').strip()
-    if not content and title:content=title
-    if not content or len(content)<4:raise ValueError('这个链接里没有可用的文字，请把文字复制下来贴到下面的框里')
-    pic=_meta(text,'og:image','twitter:image')
-    return {'content':content[:3000],'title':title[:200],'image':image_url(pic) if pic else '','images':[],'url':str(url).strip()}
-
 def schema(con):
     con.execute('CREATE TABLE IF NOT EXISTS image_reviews(id TEXT PRIMARY KEY,circle TEXT,source TEXT,value TEXT,created INTEGER)')
     con.execute('CREATE TABLE IF NOT EXISTS hot_sources(circle TEXT,id TEXT,value TEXT,PRIMARY KEY(circle,id))')
     con.execute('CREATE TABLE IF NOT EXISTS hot_drafts(id TEXT PRIMARY KEY,circle TEXT,source TEXT,actor TEXT,value TEXT,created INTEGER)')
 def handle(session,con,circle,body,key_path,connect=None,*,library_read_only=False):
     action=body.get('action','list')
-    if not library_read_only or action!='list':schema(con)
-    if fp.PAUSED:
-        if action=='draft':raise ValueError(fp.MESSAGE)
-        if action in ('schedule_check','schedule_add','send'):
-            row=con.execute('SELECT kind FROM material_catalog WHERE circle=? AND id=?',(circle,str(body.get('id') or ''))).fetchone()
-            if row and row[0]!='anonymous':raise ValueError(fp.MESSAGE)
-            if action=='send' and not fp.admin(session,body.get('actor')):raise ValueError(fp.MESSAGE)
+    if library_read_only and action != 'list':
+        raise ValueError('素材库只读')
+    if action == 'manual':
+        from material_importer import manual
+        return manual(con, circle, body)
+    if not library_read_only:
+        schema(con)
+    if action in ('schedule_check','schedule_add','send'):
+        if body.get('kind', 'anonymous') != 'anonymous':raise ValueError('只支持匿名素材')
+        import material_store
+        material_store.schema(con)
+        from material_priority import local_source_allowed
+        row = con.execute('SELECT m.kind, s.value FROM material_catalog m JOIN hot_sources s '
+                          'ON s.circle=m.circle AND s.id=m.source WHERE m.circle=? AND m.id=?',
+                          (circle, str(body.get('id') or ''))).fetchone()
+        if not row:
+            raise ValueError('素材不存在')
+        if row[0] != 'anonymous' or not local_source_allowed(json.loads(row[1]), circle):
+            raise ValueError('只能发布本圈手动导入的匿名素材')
+        if action == 'send' and (session is None or not fp.admin(session, body.get('actor'))):
+            raise ValueError('请先授权本圈管理员账号')
     if action=='record_delete':
         import posting_record_delete
         result=posting_record_delete.delete(session,con,circle,int(body.get('id') or 0))
         if not isinstance(result,dict) or result.get('state') not in ('deleted','protected'):
             raise ValueError('删除未确认，请刷新后核对')
         return result
-    if action=='refresh':
-        # 采集要 3~4 分钟，超过 nginx 的 180 秒上限。点了先返回，前端轮询 refresh_status。
-        import material_importer
-        return material_importer.start(session,con,circle,key_path,connect=connect)
-    if action=='refresh_status':
-        import material_importer
-        return material_importer.status(circle)
-    # V0.96：离线审稿素材包（塔菲从外部来源拉取+人工审过，放在 import/ 目录）
-    if action=='package-list':
-        import material_package
-        items=material_package.packages()
-        for it in items:
-            st=material_package.status(con,it['name'])
-            # total 以文件里实际条数为准：没导过的包在库里没有行，status 会给 0，
-            # 之前这里直接 update 把真实条数盖成了 0，圈主看到「0 条」以为没内容。
-            st.pop('total',None)
-            it.update({k:v for k,v in st.items() if k!='name'})
-        return {'items':items}
-    if action=='package-import':
-        import material_package
-        return material_package.start(connect,circle,key_path,str(body.get('name') or ''))
-    if action=='package-status':
-        import material_package
-        return material_package.status(con,str(body.get('name') or ''))
     if action in ('school_rule_adapt','school_rule_test'):
         import school_content_rules
         return school_content_rules.preview(con,circle,key_path,body)
@@ -391,11 +285,9 @@ def handle(session,con,circle,body,key_path,connect=None,*,library_read_only=Fal
                     return {'error':blocked if force or hard else 'FORCE_CONFIRM:'+blocked}
                 con.commit()
                 try:
-                    recent=content_usage.unavailable([row[1]],circle,now,history_only=True)
                     unavailable=set() if force else content_usage.unavailable([row[1]],circle,now,allow_history=True)
                 except Exception:
                     unavailable=set()
-                    recent=set()
                 if row[1] in unavailable:
                     return {'error':'FORCE_CONFIRM:这条素材已被其他排期占用，请换一条'}
                 selected=scheduled_comments.selection(session,con,circle,ident,body.get('comments',[]),now)
@@ -427,7 +319,6 @@ def handle(session,con,circle,body,key_path,connect=None,*,library_read_only=Fal
                     detail={'action':'素材加入排期','material':int(ident),'request':request_id,'force_confirmed':force,'result':'已排期'}
                     con.execute('INSERT INTO events(circle,category,at,detail) VALUES(?,?,?,?)',
                                 (circle,'posting',now,json.dumps(detail,ensure_ascii=False)))
-                if row[1] in recent:result['warning']='这条素材近三天已被其他圈子用过'
                 return result
             removed=con.execute("""
                 DELETE FROM manual_material_schedule
@@ -435,38 +326,13 @@ def handle(session,con,circle,body,key_path,connect=None,*,library_read_only=Fal
             """,(circle,str(body.get('id') or '')))
             if removed.rowcount!=1:raise ValueError('这条排期已进入发布流程，请刷新')
             return {'state':'cancelled'}
-    if action=='draft':
-        import material_store,publisher,activity
-        ident=str(body.get('id') or '')
-        row=con.execute("SELECT source,kind,state,job FROM material_catalog WHERE circle=? AND id=?",(circle,ident)).fetchone()
-        if not row:raise ValueError('素材不存在')
-        source_id,kind,state,job=row
-        if state!='pending' or job:raise ValueError('这条素材已经用过了')
-        # 建表/整理可能在连接上留下写事务，先提交再调平台。
-        con.commit()
-        users=session.core('/circle/bump/user/list/v20',{'circle_id':circle,'query_type':2})
-        if users.get('status')!=100000:raise ValueError('账号授权失效')
-        listing=users['data']['list']
-        plan=activity.plan(con,circle,listing)
-        slots=plan.get('anonymous_slots' if kind=='anonymous' else 'slots') or []
-        actors=list(dict.fromkeys(str(s['actor']) for s in slots)) or [str(x['userId']) for x in listing]
-        if not actors:raise ValueError('没有可用的发帖账号')
-        actor=secrets.choice(actors)
-        result=publisher.generate(session,con,circle,'default:%s:%s'%(kind,actor),key_path,source_id=str(source_id),hold=True)
-        return {'state':'drafted','id':result.get('id')}
-    if action=='save_material_percentages':
-        import material_priority
-        return {'percentages':material_priority.save_percentages(con,circle,body.get('percentages'))}
-    if action=='save_material_priority':
-        import material_priority
-        return {'priority':material_priority.save_order(con,circle,body.get('priority'))}
     if action=='list':
         import material_store,material_priority
         day=body.get('day') or None
         category=body.get('category')
-        if category in ('normal','anonymous'):
+        if category == 'anonymous':
             body=dict(body);body['kind']=category;category=None
-        if category is not None and category not in (*material_priority.DEFAULT_ORDER, 'channel'):
+        if category is not None and category not in material_priority.DEFAULT_ORDER:
             raise ValueError('素材来源无效')
         offset=body.get('offset')
         if 'offset' in body and (type(offset) is not int or offset<0 or offset>1000000):
@@ -476,45 +342,9 @@ def handle(session,con,circle,body,key_path,connect=None,*,library_read_only=Fal
                                   limit=101 if paged else 500,offset=offset or 0,
                                   kind=body.get('kind') or None,maintain=not library_read_only)
         count=con.execute("SELECT count(*) FROM material_catalog m JOIN hot_sources s "
-                          "ON s.circle=m.circle AND s.id=m.source WHERE m.circle=? AND m.state='disputed'",
+                          "ON s.circle=m.circle AND s.id=m.source WHERE m.circle=? AND m.state='disputed'"+material_store.LOCAL_SQL,
                           (circle,)).fetchone()[0]
-        return {'items':rows[:100] if paged else rows,'priority':material_priority.get_order(con,circle),'percentages':material_priority.get_percentages(con,circle),'totals':material_store.counts_today(con,circle),'pending':material_store.pending_counts(con,circle,maintain=not library_read_only),'reviews':{},'drafts':[],'review_count':count,'hasMore':paged and len(rows)>100}
-    if action=='manual':
-        import material_store,material_importer
-        from urllib.parse import urlsplit
-        content=str(body.get('content') or '').strip();url=pick_url(body.get('url') or '')
-        if not content or len(content)>6000:raise ValueError('请输入1至6000字素材')
-        if url and (urlsplit(url).scheme not in {'http','https'} or not urlsplit(url).hostname):raise ValueError('来源链接无效')
-        import subject_policy
-        for _reason in (subject_policy.calendar_reason(content),subject_policy.ritual_reason(content),subject_policy.solicit_reason(content),subject_policy.freshman_reason(content),subject_policy.program_reason(content),subject_policy.referral_reason(content),subject_policy.public_opinion_reason(content)):
-            if _reason:raise ValueError(_reason)
-        material_store.schema(con,circle)
-        # 建表是写语句，先提交再调分类模型。
-        con.commit()
-        ident='manual-'+secrets.token_hex(12)
-        picked=[]
-        for pic in (body.get('images') or [])[:9]:
-            if not isinstance(pic,dict):continue
-            link=image_url(pic.get('url'))
-            thumb=image_url(pic.get('thumbnail')) or link
-            try:w=int(pic.get('width'));h=int(pic.get('height'))
-            except Exception:continue
-            # 宽高是上传图片必须的，拿不到就不收，免得发帖时才失败
-            if not link or w<=0 or h<=0:continue
-            picked.append({'url':link,'thumbnail':thumb,'width':w,'height':h})
-        value={'id':ident,'content':content,'url':url,'source_type':'manual','images':picked,'source_anonymous':None,'collected':int(time.time())}
-        value=material_importer.classify(con,circle,key_path,[value])[0]
-        # 手动添加是管理员自己的决定，不因为自动筛查判了不可用就丢掉
-        value['usable']=True
-        # 层次不符是自动筛查的结论，人既然手动加了，理由就别再挂着了
-        if value.get('why')=='level':value['why']='ok';value['classification_reason']='管理员手动添加'
-        # 保存到哪一列由人定，不让模型改
-        pick=str(body.get('kind') or '')
-        if pick in ('normal','anonymous'):
-            value['suggested_kind']=pick;value['preferred_kind']=pick
-        result=material_store.add(con,circle,ident,value)
-        con.execute('INSERT INTO events(circle,category,at,detail) VALUES(?,?,?,?)',(circle,'configuration',int(time.time()),json.dumps({'action':'手动添加素材','source':ident,'result':result},ensure_ascii=False)))
-        return {'result':result}
+        return {'items':rows[:100] if paged else rows,'priority':material_priority.DEFAULT_ORDER,'percentages':material_priority.DEFAULT_PERCENTAGES.copy(),'totals':material_store.counts_today(con,circle),'pending':material_store.pending_counts(con,circle,maintain=not library_read_only),'reviews':{},'drafts':[],'review_count':count,'hasMore':paged and len(rows)>100}
     if action=='skip':
         import material_store
         return material_store.skip(con,circle,int(body.get('id',0)))
@@ -539,7 +369,7 @@ def handle(session,con,circle,body,key_path,connect=None,*,library_read_only=Fal
             return {'items':material_store.pending_review(con,circle)}
         offset=body['offset']
         category=body.get('category')
-        if type(offset) is not int or offset<0 or offset>1000000 or category not in (None,'regular','history','original','channel'):
+        if type(offset) is not int or offset<0 or offset>1000000 or category not in (None,'regular','history','original'):
             raise ValueError('审核分页或来源无效')
         rows=material_store.pending_review(con,circle,category=category,limit=101,offset=offset)
         return {'items':rows[:100],'hasMore':len(rows)>100}
@@ -549,11 +379,6 @@ def handle(session,con,circle,body,key_path,connect=None,*,library_read_only=Fal
     if action=='review_drop':
         import material_store
         return material_store.discard(con,circle,int(body.get('id',0)))
-    if action=='resolve':
-        return link_content(body.get('url') or '',session)
-    if action=='move':
-        import material_store
-        return material_store.move(con,circle,int(body.get('id',0)),str(body.get('kind') or ''))
     if action=='unskip':
         import material_store
         return material_store.unskip(con,circle,int(body.get('id',0)))
@@ -567,7 +392,7 @@ def handle(session,con,circle,body,key_path,connect=None,*,library_read_only=Fal
         source_id,kind,state,job=row
         if state!='pending' or job:raise ValueError('这条素材已经用过了')
         if not actor:raise ValueError('请先选择发帖账号')
-        _gap=post_schedule.ANONYMOUS_MIN_GAP if kind=='anonymous' else post_schedule.MIN_GAP
+        _gap=post_schedule.ANONYMOUS_MIN_GAP
         if post_schedule.last_submission(con,circle,kind)+_gap>int(time.time()):
             raise ValueError('同类帖子至少间隔 %d 分钟，请稍后再发'%(_gap//60))
         import actor_preferences
@@ -588,12 +413,7 @@ def handle(session,con,circle,body,key_path,connect=None,*,library_read_only=Fal
                 try:_blocked=_digest in content_usage.unavailable([_digest],circle)
                 except Exception:_blocked=False
                 if _blocked:
-                    _when=0
-                    try:_when=int(content_usage.others_used([_digest],circle).get(_digest) or 0)
-                    except Exception:_when=0
-                    _tip=('这条素材今天已被其他学校占用' if not _when
-                          else '这条素材其他学校近 3 天已经发过（最近一次 %s）'%datetime.datetime.fromtimestamp(_when).strftime('%m-%d %H:%M'))
-                    raise ValueError('FORCE_CONFIRM:'+_tip+'。仍要发送会和别校内容重复。')
+                    raise ValueError('FORCE_CONFIRM:这条素材已被其他排期占用，请换一条')
         if kind=='anonymous' and not anon_send_open():
             raise ValueError('匿名素材只在 19:00 到次日 07:00 之间发送')
         result=publisher.generate(session,con,circle,'default:%s:%s'%(kind,actor),key_path,source_id=str(source_id),hold=True,force=force,explicit_actor=actor,explicit_kind=kind)
@@ -601,7 +421,7 @@ def handle(session,con,circle,body,key_path,connect=None,*,library_read_only=Fal
         uid=result.get('id')
         if not uid:raise ValueError('这条素材未能生成帖子')
         now=int(time.time())
-        publication_queue.schedule(con,circle,uid,now=now,planned_at=now)
+        publication_queue.schedule(con,circle,uid,now=now,planned_at=now,session=session)
         queue=con.execute('SELECT value FROM posting_queue WHERE circle=? AND id=?',(circle,uid)).fetchone()
         if queue:
             data=json.loads(queue[0]);data['scheduled_at']=now
@@ -612,18 +432,9 @@ def handle(session,con,circle,body,key_path,connect=None,*,library_read_only=Fal
             con.commit()
             raise ValueError(outcome['send_detail'])
         return {**outcome,'id':uid,'kind':kind,'actor':actor}
-    if action=='classify':
-        import material_store,material_importer
-        material_store.schema(con,circle)
-        # 建表是写语句，先提交再调分类模型。
-        con.commit()
-        row=con.execute('SELECT s.id,s.value FROM hot_sources s JOIN material_catalog m ON m.circle=s.circle AND m.source=s.id WHERE s.circle=? AND m.id=?',(circle,int(body.get('id',0)))).fetchone()
-        if not row:raise ValueError('素材不存在')
-        value=material_importer.classify(con,circle,key_path,[dict(id=row[0],**json.loads(row[1]))])[0]
-        con.execute('UPDATE hot_sources SET value=? WHERE circle=? AND id=?',(json.dumps(value,ensure_ascii=False),circle,row[0]))
-        con.execute('UPDATE material_catalog SET kind=?,reason=? WHERE circle=? AND id=? AND job IS NULL',(value['suggested_kind'],value['classification_reason'],circle,int(body['id'])))
-        return {'saved':True}
-    if action!='inspect':raise ValueError('素材由发帖任务自动采用，无需逐条改编')
+    if action != 'inspect':
+        raise ValueError('不支持此素材操作')
+    import vision
     row=con.execute('SELECT value FROM hot_sources WHERE circle=? AND id=?',(circle,str(body.get('source','')))).fetchone()
     if not row:raise ValueError('请先选择当前社区选题库中的原帖')
     source=json.loads(row[0])

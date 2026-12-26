@@ -1,10 +1,4 @@
-"""站内信：总后台写给圈主的话。
-
-存在共用登记库（registry.sqlite3）里，总后台写、单校读。
-`circle='*'` 表示发给所有学校，否则是发给某一所的。
-
-定位要说清楚：它只能等他登录后台时看见，不是短信也不是微信推送。
-"""
+"""Local school alerts and read receipts."""
 import time
 
 
@@ -31,8 +25,7 @@ def schema(con):
                 'PRIMARY KEY(circle,dkey))')
 
 
-def send(con, circle, title, body, kind='manual', sender='super_admin'):
-    """写一条。circle 传 '*' 就是发给所有学校。"""
+def send(con, circle, title, body, kind='manual', sender='local'):
     schema(con)
     cur = con.execute('INSERT INTO notices(circle,kind,title,body,created,sender) VALUES(?,?,?,?,?,?)',
                       (str(circle or '*'), str(kind or 'manual'), str(title or '')[:200],
@@ -41,13 +34,8 @@ def send(con, circle, title, body, kind='manual', sender='super_admin'):
 
 
 def has(con, circle, kind, title):
-    """这条信是不是已经发过了。
-
-    同时看自己那一行和 `*` 那一行 —— 先全量推送、后来又对某几所学校
-    单独推同一版，不能再给它们发一遍。
-    """
     schema(con)
-    row = con.execute("SELECT 1 FROM notices WHERE circle IN (?, '*') AND kind=? AND title=? LIMIT 1",
+    row = con.execute("SELECT 1 FROM notices WHERE circle=? AND kind=? AND title=? LIMIT 1",
                       (str(circle), str(kind), str(title))).fetchone()
     return bool(row)
 
@@ -64,7 +52,7 @@ def inbox(con, circle, limit=30):
         'CASE WHEN r.notice IS NULL THEN 0 ELSE 1 END '
         'FROM notices n '
         'LEFT JOIN notice_reads r ON r.notice=n.id AND r.circle=? '
-        "WHERE (n.circle=? OR n.circle='*') "
+        "WHERE n.circle=? "
         'ORDER BY n.id DESC LIMIT ?', (circle, circle, int(limit))).fetchall()
     items = [{'id': r[0], 'kind': r[1], 'title': r[2], 'body': r[3],
               'at': r[4], 'read': bool(r[5])} for r in rows]
@@ -85,7 +73,7 @@ def mark_read(con, circle, ident=None):
     con.execute('INSERT OR IGNORE INTO notice_reads(circle,notice,at) '
                 'SELECT ?,n.id,? FROM notices n '
                 'LEFT JOIN notice_reads r ON r.notice=n.id AND r.circle=? '
-                "WHERE (n.circle=? OR n.circle='*') AND r.notice IS NULL",
+                "WHERE n.circle=? AND r.notice IS NULL",
                 (circle, now, circle, circle))
 
 
@@ -108,15 +96,3 @@ def dismissed(con, circle, key):
     row = con.execute('SELECT 1 FROM notice_dismiss WHERE circle=? AND dkey=? LIMIT 1',
                       (str(circle), key)).fetchone()
     return bool(row)
-
-
-def sent(con, limit=50):
-    """总后台用：发过哪些信，每条被几所学校读过。"""
-    schema(con)
-    rows = con.execute(
-        'SELECT n.id,n.circle,n.kind,n.title,n.body,n.created,'
-        '(SELECT COUNT(*) FROM notice_reads r WHERE r.notice=n.id) '
-        'FROM notices n ORDER BY n.id DESC LIMIT ?', (int(limit),)).fetchall()
-    items = [{'id': r[0], 'circle': r[1], 'kind': r[2], 'title': r[3], 'body': r[4],
-              'at': r[5], 'reads': r[6]} for r in rows]
-    return {'items': items, 'count': len(items)}

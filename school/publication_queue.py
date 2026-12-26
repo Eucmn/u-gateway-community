@@ -12,7 +12,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import actor_preferences
 import free_model_queue
-import activity,tasks,registry,material_store,post_schedule,anonymous_identity,anonymous_rotation,errlog,boost_accounts,model_client
+import activity,tasks,registry,material_store,post_schedule,anonymous_identity,anonymous_rotation,errlog,model_client
 TZ=ZoneInfo('Asia/Shanghai')
 _BOOT_AT=int(time.time())
 _RECOVERY_LIMIT=3
@@ -65,13 +65,28 @@ def confirmed_manual_time(data, reason):
             and approval['digest']==hashlib.sha256(str(data.get('content') or '').encode()).hexdigest())
 
 
-def schedule(con,circle,uid,now=None,planned_at=None,replace_job=None):
-    now=int(now or time.time());row=con.execute('SELECT kind,value,state,actor FROM posting_queue WHERE circle=? AND id=?',(circle,uid)).fetchone()
+def _admin_job(session,actor,kind,task,data):
+    # 旧稿的列、载荷和任务来源须一致。禁止将旧的普通稿或其他身份改成管理员稿。
+    return (tasks.admin_post(session,actor,kind,task)
+            and task=='default:anonymous:'+str(actor)
+            and isinstance(data,dict) and data.get('kind')=='anonymous'
+            and str(data.get('actor',actor))==str(actor))
+
+
+def _local_anonymous_material(con,circle,uid,data):
+    import material_priority
+    row=con.execute("SELECT s.value FROM material_catalog m JOIN hot_sources s "
+                    "ON s.circle=m.circle AND s.id=m.source WHERE m.circle=? AND m.job=? "
+                    "AND m.kind='anonymous' AND m.source=?",(circle,uid,data.get('material_source'))).fetchone()
+    return bool(row and material_priority.local_source_allowed(json.loads(row[0]),circle))
+
+
+def schedule(con,circle,uid,now=None,planned_at=None,replace_job=None,*,session=None):
+    now=int(now or time.time());row=con.execute('SELECT kind,value,state,actor,task FROM posting_queue WHERE circle=? AND id=?',(circle,uid)).fetchone()
     if not row or row[2]!='pending_review':raise ValueError('此内容已处理，不重复排期')
-    kind,value,_,actor=row;data=json.loads(value)
-    if kind!='anonymous':
-        _sc_err=actor_preferences.check_state_conflict(con,circle,actor,data.get('content'),kind=kind,now=planned_at or now,exclude_job=uid)
-        if _sc_err:raise ValueError(_sc_err)
+    kind,value,_,actor,task=row;data=json.loads(value)
+    if not _admin_job(session,actor,kind,task,data):raise ValueError(tasks.ANONYMOUS_ONLY)
+    if not _local_anonymous_material(con,circle,uid,data):raise ValueError('仅允许本校匿名素材排期')
     # V0.96：敏感素材（尺度较大/瓜等）至少隔 3 天发一条——人工排期也照拦。
     # 这是第二道闸；第一道在素材入库时（强制匿名 + 离线人工审）。
     _src=str(data.get('material_source') or '')
@@ -166,7 +181,10 @@ def schedule(con,circle,uid,now=None,planned_at=None,replace_job=None):
     # Keep an unambiguous per-day actor sequence when reviewing old pending content.
     actor=con.execute('SELECT actor FROM posting_queue WHERE id=?',(uid,)).fetchone()[0]
     slot=con.execute('SELECT COALESCE(max(slot),-1)+1 FROM posting_queue WHERE circle=? AND actor=? AND day=? AND kind=? AND id!=?',(circle,actor,day,kind,uid)).fetchone()[0]
-    con.execute("UPDATE posting_queue SET day=?,slot=?,value=?,state='scheduled' WHERE circle=? AND id=?",(day,slot,json.dumps(data,ensure_ascii=False),circle,uid))
+    if not con.execute("UPDATE posting_queue SET day=?,slot=?,value=?,state='scheduled' "
+                       "WHERE circle=? AND id=? AND kind='anonymous' AND actor=? AND task=? AND value=? AND state='pending_review'",
+                       (day,slot,json.dumps(data,ensure_ascii=False),circle,uid,row[3],task,value)).rowcount:
+        raise ValueError('原稿已变化，请刷新')
     con.execute('UPDATE material_catalog SET scheduled=? WHERE circle=? AND job=?',(at,circle,uid))
     request=data.get('manual_schedule_id')
     if request is not None:
@@ -197,21 +215,22 @@ def handle(session,con,circle,body,key_path):
         if action=='get':
             return {'item':items[0] if items else None}
         return {'items':items,'hasMore':len(rows)>200}
-    if not registry.access(os.environ['HUYOU_SCHOOL'])['active']:raise ValueError('后台已停用或到期，请联系超级管理员')
+    if not registry.access(os.environ['HUYOU_SCHOOL'])['active']:raise ValueError('本实例已停用')
+    if action in {'approve','send_now','generate'} and body.get('kind','anonymous')!='anonymous':
+        raise ValueError(tasks.ANONYMOUS_ONLY)
     if action=='generate':return publisher.generate(session,con,circle,str(body.get('task','')),key_path)
     if action=='send_now':
         uid=str(body.get('id') or '');actor=str(body.get('actor') or '')
-        row=con.execute('SELECT actor,kind,state FROM posting_queue WHERE circle=? AND id=?',(circle,uid)).fetchone()
+        row=con.execute('SELECT actor,kind,state,task,value FROM posting_queue WHERE circle=? AND id=?',(circle,uid)).fetchone()
         if not row:raise ValueError('草稿不存在')
         if row[2]!='pending_review':raise ValueError('这条草稿已经处理过了')
-        if row[1]=='normal' and (actor or str(row[0])) in tasks.muted_actors(con,circle):raise ValueError('这个账号已设为不参与自动发帖，先取消勾选再发')
         selected=actor or str(row[0])
-        if fp.PAUSED and (row[1]!='anonymous' or not fp.admin(session,selected)):raise ValueError(fp.MESSAGE)
+        if selected!=str(row[0]) or not _admin_job(session,row[0],row[1],row[3],json.loads(row[4])):
+            raise ValueError(tasks.ANONYMOUS_ONLY)
         actor_preferences.require_fixed_publisher(con,circle,session.uid,selected,row[1])
-        con.execute("UPDATE posting_queue SET actor=?,value=json_set(value,'$.explicit_actor',json('true')) WHERE circle=? AND id=?",
-                    (selected,circle,uid))
         now=int(time.time())
-        schedule(con,circle,uid,now=now,planned_at=now)
+        scheduled=schedule(con,circle,uid,now=now,planned_at=now,session=session)
+        if scheduled.get('state')!='scheduled':return scheduled
         # 立即发送要绕开「还没到点」这道判断
         row=con.execute('SELECT value FROM posting_queue WHERE circle=? AND id=?',(circle,uid)).fetchone()
         if row:
@@ -261,9 +280,7 @@ def handle(session,con,circle,body,key_path):
         content_usage.release(uid)
         return {'deleted':True} if action=='delete' else {'saved':True}
     if action!='approve':raise ValueError('操作无效')
-    who=con.execute('SELECT actor,kind FROM posting_queue WHERE circle=? AND id=?',(circle,uid)).fetchone()
-    if who and who[1]=='normal' and str(who[0]) in tasks.muted_actors(con,circle):raise ValueError('这个账号已设为不参与自动发帖，先取消勾选再发')
-    result=schedule(con,circle,uid)
+    result=schedule(con,circle,uid,session=session)
     con.execute('INSERT INTO events(circle,category,at,detail) VALUES(?,?,?,?)',(circle,'posting',int(time.time()),json.dumps({'action':'审核并排期','job':uid,**result},ensure_ascii=False)))
     return result
 
@@ -326,52 +343,8 @@ def refill_slots(con,circle,kind,day,now,end,planned):
             if at not in used and not post_schedule.slot_occupant(con,circle,kind,day,at)]
 
 
-def _persona_wait_or_skip(con,circle,uid,data,raw,now,manual):
-    detail='没有可用且人设相容的账号，这条素材未发布'
-    if manual:
-        con.commit()
-        return {'state':'persona_conflict','send_detail':detail}
-    data.update(cancel_reason=detail,cancelled_at=now,refill=1)
-    changed=con.execute("UPDATE posting_queue SET state='cancelled',value=? WHERE circle=? AND id=? AND state='scheduled' AND value=?",
-                        (json.dumps(data,ensure_ascii=False),circle,uid,raw)).rowcount
-    if changed:
-        material_store.release(con,circle,uid,force=True,hold_until=now+1800,reason=detail)
-        _note(con,circle,uid,detail)
-    con.commit()
-    return {'state':'cancelled','send_detail':detail}
-
-
 def _should_use_admin_anon(setting, school_id):
     return (setting or {}).get('anonymous_use_admin') is True
-
-
-def _move_anonymous_actor(con,circle,uid,day,kind,raw,previous,actor):
-    # SQLite serializes this UPDATE, including its slot lookup, with other writers.
-    return con.execute("""UPDATE posting_queue SET actor=?,slot=(
-        SELECT COALESCE(MAX(slot),-1)+1 FROM posting_queue
-        WHERE circle=? AND actor=? AND day=? AND kind=?)
-        WHERE circle=? AND id=? AND day=? AND kind=? AND state='scheduled' AND value=? AND actor=?""",
-        (actor,circle,actor,day,kind,circle,uid,day,kind,raw,previous)).rowcount
-
-
-def _fallback_anonymous_actor(con,circle,uid,day,raw,actor,admin,users,reason,now):
-    if fp.PAUSED:return None
-    muted={str(value) for value in tasks.muted_actors(con,circle)}
-    candidates=list(dict.fromkeys(str(user['userId']) for user in users
-                                  if user.get('userId') and str(user['userId'])!=admin
-                                  and str(user['userId']) not in muted))
-    if len(candidates)<3:
-        return None
-    chosen=actor if actor in candidates else candidates[0]
-    if chosen!=actor and not _move_anonymous_actor(con,circle,uid,day,'anonymous',raw,actor,chosen):
-        return ''
-    detail={'action':'管理员匿名回落填充号','reason':reason,'actor_id':chosen,'job':uid}
-    con.execute(
-        "INSERT INTO events(circle,category,at,detail) SELECT ?, 'posting', ?, ? WHERE NOT EXISTS "
-        "(SELECT 1 FROM events WHERE circle=? AND category='posting' AND json_extract(detail,'$.job')=? "
-        "AND json_extract(detail,'$.action')='管理员匿名回落填充号')",
-        (circle,now,json.dumps(detail,ensure_ascii=False),circle,uid))
-    return chosen
 
 
 def retry_anon_charges(con,circle,now=None):
@@ -383,6 +356,9 @@ def _b2_replace_before_send(session,con,circle,uid,task_id,data,reason,now,users
     import subject_policy
     """Replace a rule-blocked auto anonymous job at the same slot, max 2 retries."""
     if retry>=2:return None
+    job=con.execute("SELECT actor,kind,task,value FROM posting_queue WHERE circle=? AND id=? AND state='scheduled'",(circle,uid)).fetchone()
+    if not job or job[2]!=task_id or not _admin_job(session,*job[:3],data) or not _admin_job(session,*job[:3],json.loads(job[3])):
+        return None
     source=str(data.get('material_source') or '')
     if source:
         try:subject_policy.skip_source(con,circle,source,reason,now)
@@ -417,30 +393,16 @@ def _publish(session,con,circle,uid,now=None,manual=False):
     now=int(now or time.time());row=con.execute("SELECT actor,day,kind,value,state,task FROM posting_queue WHERE circle=? AND id=?",(circle,uid)).fetchone()
     if not row or row[4]!='scheduled':return {'state':'skipped'}
     actor,day,kind,raw,_,task_id=row
-    if filler_quiet_hours(now,kind):
-        return {'state':'quiet_hours','send_detail':'凌晨 01:00–05:00 暂停填充账号发帖'}
-    data=json.loads(raw);setting=activity.cfg(con,circle,'posting');probe=data.get('authorized_probe') is True
-    _school_id=os.environ.get('HUYOU_SCHOOL', circle)
-    _admin_anon_mode=kind=='anonymous' and _should_use_admin_anon(setting,_school_id)
-    if fp.PAUSED and (not _admin_anon_mode or not fp.admin(session,actor) or not setting.get('anonymous_enabled')):
-        return {'state':'target_wait','send_detail':fp.MESSAGE}
-    import persona_lock
-    persona_facts=persona_lock.extract(data.get('content')) if kind!='anonymous' and str(actor)!=str(session.uid) and not probe else {}
-
-    explicit=data.get('explicit_actor') is True
+    if not tasks.admin_post(session,actor,kind,task_id):
+        return {'state':'paused','send_detail':tasks.ANONYMOUS_ONLY}
+    data=json.loads(raw)
+    if not _admin_job(session,actor,kind,task_id,data) or not _local_anonymous_material(con,circle,uid,data):
+        return {'state':'paused','send_detail':tasks.ANONYMOUS_ONLY}
+    setting=activity.cfg(con,circle,'posting')
+    if not setting.get('anonymous_enabled') or setting.get('anonymous_use_admin') is not True:
+        return {'state':'paused','send_detail':'管理员匿名发帖未开启'}
     force=manual_override(data)
-    if explicit:
-        actor_preferences.require_fixed_publisher(con,circle,session.uid,actor,kind)
-    _admin_anon_requested=kind=='anonymous' and bool(setting.get('anonymous_use_admin'))
-    _anon_needs_route=kind=='anonymous' and (_admin_anon_requested or str(actor)==str(session.uid))
-    if str(actor)==str(session.uid) and not explicit and not _anon_needs_route:
-        con.execute("UPDATE posting_queue SET state='cancelled' WHERE circle=? AND id=? AND state='scheduled'",(circle,uid))
-        material_store.release(con,circle,uid)
-        _note(con,circle,uid,'管理员账号不参与自动发帖，这条已撤销，素材已退回素材库')
-        con.commit()
-        return {'state':'cancelled'}
-    # 自动清理已并入「自动切换人设」，删帖不再拦发帖（删不掉的历史帖不能把圈子停摆）。
-
+    actor_preferences.require_fixed_publisher(con,circle,session.uid,actor,kind)
     source=str(data.get('material_source') or '')
     import club_material
     original_material=club_material.lookup(con,circle,source)
@@ -526,34 +488,8 @@ def _publish(session,con,circle,uid,now=None,manual=False):
     # 只有明确失败过（7 天内）才拦，避免反复用真名发出去。
     _cap0=activity.cfg(con,circle,'capabilities')
     _anon_blocked=kind=='anonymous' and _cap0.get('anonymous_publish') is False and (now-int(_cap0.get('anonymous_failed_at') or 0))<7*86400
-    # 账号被勾了「不参与自动发帖」的一条都不发。勾选时已经撤过队列，这里再拦一道兜底。
-    if kind=='normal' and actor in tasks.muted_actors(con,circle):
-        con.execute("UPDATE posting_queue SET state='cancelled' WHERE circle=? AND id=?",(circle,uid))
-        material_store.release(con,circle,uid)
-        _note(con,circle,uid,'这个账号勾了「不参与自动发帖」，这条没发出去，素材已退回素材库')
-        con.commit()
-        return {'state':'cancelled'}
-    # muted_actors 建表是写语句；下面要读账号、分区和跨校共享库，先提交。
     con.commit()
     if not registry.access(os.environ['HUYOU_SCHOOL'])['active']:return {'state':'paused'}
-    if kind!='anonymous':
-        gender=con.execute('SELECT gender FROM actor_genders WHERE circle=? AND identity=?',(circle,actor)).fetchone() if con.execute("SELECT 1 FROM sqlite_master WHERE name='actor_genders'").fetchone() else None
-        if not actor_preferences.compatible(data.get('content'),gender[0] if gender else None):
-            con.execute("UPDATE posting_queue SET state='cancelled' WHERE circle=? AND id=?",(circle,uid))
-            material_store.release(con,circle,uid)
-            _note(con,circle,uid,'正文自述与账号性别设定不符，素材已退回')
-            con.commit()
-            return {'state':'cancelled'}
-        _sc_err=actor_preferences.check_state_conflict(con,circle,actor,data.get('content'),kind=kind,now=now,exclude_job=uid)
-        if _sc_err:
-            con.execute("UPDATE posting_queue SET state='cancelled' WHERE circle=? AND id=?",(circle,uid))
-            material_store.release(con,circle,uid)
-            _note(con,circle,uid,_sc_err)
-            con.commit()
-            return {'state':'cancelled'}
-
-    # 否则点了没反应也不报错（崇左反馈）。
-    if not probe and not manual and not setting.get('anonymous_enabled' if kind=='anonymous' else 'enabled',False):return {'state':'paused'}
     begin,end,current=post_schedule.window(kind,now)
     if not begin<=now<end:return {'state':'outside_window'}
     if int(data.get('scheduled_at',0))>now:return {'state':'not_due'}
@@ -563,7 +499,8 @@ def _publish(session,con,circle,uid,now=None,manual=False):
     next_at=post_schedule.last_submission(con,circle,kind)+_gap
     if next_at>now:
         return {'state':'spacing','send_detail':'同类帖子至少间隔 %d 分钟，请稍后再发'%(_gap//60)}
-    material=con.execute('SELECT state FROM material_catalog WHERE circle=? AND job=?',(circle,uid)).fetchone()
+    material=con.execute('SELECT state,kind FROM material_catalog WHERE circle=? AND job=?',(circle,uid)).fetchone()
+    if material and material[1]!='anonymous':return {'state':'paused','send_detail':tasks.ANONYMOUS_ONLY}
     # drafted 是从素材库手动加入草稿的素材，同样可以发；只有已发布和已跳过不能发
     if not material or material[0] not in ('pending','drafted'):
         con.execute("UPDATE posting_queue SET state='rejected' WHERE circle=? AND id=?",(circle,uid))
@@ -577,48 +514,34 @@ def _publish(session,con,circle,uid,now=None,manual=False):
         con.execute("UPDATE posting_queue SET state='expired' WHERE circle=? AND id=?",(circle,uid))
         material_store.release(con,circle,uid);_note(con,circle,uid,'排期是前一天的，已经过了当天时段，这条作废，素材已退回素材库');con.commit()
         return {'state':'expired'}
-    maximum=anonymous_rotation.MAX_PER_NIGHT if kind=='anonymous' else 30
-    _default=anonymous_rotation.DEFAULT_PER_NIGHT if kind=='anonymous' else 30
-    limit=min(maximum,int(setting.get('anonymous_daily_limit' if kind=='anonymous' else 'normal_daily_limit',_default)))
+    limit=min(anonymous_rotation.MAX_PER_NIGHT,int(setting.get('anonymous_daily_limit',anonymous_rotation.DEFAULT_PER_NIGHT)))
     used=con.execute("SELECT count(*) FROM posting_queue WHERE circle=? AND day=? AND kind=? AND "+post_schedule.QUOTA_SENT_SQL,(circle,current,kind)).fetchone()[0]
     own=con.execute("SELECT count(*) FROM posting_queue WHERE circle=? AND actor=? AND day=? AND kind=? AND "+post_schedule.QUOTA_SENT_SQL,(circle,actor,current,kind)).fetchone()[0]
     # 匿名每日上限是「全校总数」，不是每个填充号各 3 条。
     # 旧排期超过上限的在这里直接取消并退回素材，不能继续发。
-    if kind=='anonymous' and used>=limit:
+    if used>=limit:
         material_store.release(con,circle,uid,reason='匿名发帖今日已达到上限',force=True)
         con.execute("UPDATE posting_queue SET state='cancelled' WHERE circle=? AND id=?",(circle,uid))
         _note(con,circle,uid,'匿名发帖今日已达到上限，这条已取消，素材已退回素材库')
         con.commit()
         return {'state':'quota'}
     # 单账号上限关系到平台风控，手动也照拦；学校总量上限只约束自动排期
-    # 活跃账户按圈主设的上限放行（默认 10 条），匿名发帖不受影响。
-    # 匿名帖全部由管理员代发，没有单账号限制，只受每日上限约束
-    _cap=limit if kind=='anonymous' else (boost_accounts.cap(con,circle,actor) or 3)
-    if own>=_cap and (explicit or not persona_facts):return {'state':'actor_quota'}
-    # 学校总名额按「每个账号最多算 3 条」统计：活跃账户第 4 条起不占名额，
-    # 它多发的不能把普通账号的名额挤掉。没勾活跃账户时算出来跟直接 count 一样。
-    if kind=='normal' and boost_accounts.quota_used(con,circle,current,kind,states=SUCCESS)>=limit and not manual:return {'state':'quota'}
-    if _anon_blocked and not probe:
+    if own>=limit:return {'state':'actor_quota'}
+    if _anon_blocked:
         _note(con,circle,uid,'匿名发帖能力验证失败过，这条发不出去')
         con.commit()
         return {'state':'anonymous_not_verified'}
     # Check the platform target before spending tokens on a post that cannot be delivered.
     con.commit()
     try:
-        users=anonymous_identity.users(session,circle,
-            minimum=0 if _anon_needs_route else 3,
-            fallback_actor=str(session.uid) if _anon_needs_route else '')
+        users=anonymous_identity.users(session,circle,minimum=0,fallback_actor=str(session.uid))
         boards=tasks.boards(session,circle)
     except (OSError,ValueError):
         if manual:
             raise
         return {'state':'target_wait','send_detail':'平台账号或分区查询失败，等待恢复'}
-    if str(actor)!=str(session.uid) and actor not in {str(x['userId']) for x in users}:
-        raise InvalidPostTarget('发布身份不属于当前圈子')
-    if persona_facts and not persona_lock.pick(con,circle,actor,users,data['content'],kind,day,limit,data['board'],
-                                                   session.uid,tasks.muted_actors(con,circle),exclude=uid,pinned=explicit or not str(task_id).startswith('default:')):
-        return _persona_wait_or_skip(con,circle,uid,data,raw,now,manual)
-    board=next((b for b in boards if str(b['boardId'])==str(data['board']) and bool(b.get('anonymous'))==(kind=='anonymous')),None)
+    if not tasks.admin_post(session,actor,kind,task_id):raise InvalidPostTarget(tasks.ANONYMOUS_ONLY)
+    board=next((b for b in boards if str(b['boardId'])==str(data['board']) and tasks.anonymous_board(b)),None)
     if not board:
         raise InvalidPostTarget('目标分区已变化，未发布')
     import catalog_review
@@ -689,67 +612,23 @@ def _publish(session,con,circle,uid,now=None,manual=False):
         _note(con,circle,uid,'与今天其他学校已发内容太像，这条已撤销，素材已退回素材库')
         con.commit()
         return {'state':'cancelled'}
-    _use_admin_anon=_admin_anon_mode
-    if kind=='anonymous':
-        cap=activity.cfg(con,circle,'capabilities')
-        if _anon_blocked and not probe:
-            _note(con,circle,uid,'匿名发帖能力验证失败过，这条发不出去')
-            con.commit()
-            return {'state':'anonymous_not_verified'}
-        if _anon_needs_route:
-            admin=str(session.uid)
-            failure=''
-            if _use_admin_anon and not failure:
-                pause=activity.cfg(con,circle,'anon_daily_pause')
-                if pause.get('day')==current:
-                    failure=str(pause.get('reason') or '管理员匿名昵称刷新失败')
-                elif not anonymous_identity.refresh_admin(session,con,circle,now=now):
-                    failure='管理员刷新匿名昵称失败，请确认是否已开通官方匿名区白名单'
-                    con.execute("INSERT OR REPLACE INTO settings VALUES(?,?,?)",
-                                (circle,'anon_daily_pause',json.dumps({'day':current,'reason':failure,'at':now},
-                                                                     ensure_ascii=False)))
-            elif not _use_admin_anon:
-                failure='管理员匿名未启用'
-            if failure:
-                chosen=_fallback_anonymous_actor(con,circle,uid,day,raw,actor,admin,users,failure,now)
-                if chosen is None:
-                    if '白名单' in failure or '昵称' in failure:
-                        detail=failure+'。可在 19:00 后点击「我已确认，请再次检测」。'
-                    else:
-                        detail=failure+'，本次未提交。请检查管理员授权、匿名权限和开关。'
-                    _note(con,circle,uid,detail)
-                    con.commit()
-                    return {'state':'anonymous_refresh_failed','send_detail':detail}
-                if not chosen:
-                    con.rollback()
-                    return {'state':'skipped'}
-                actor=chosen
-                _use_admin_anon=False
-            else:
-                if actor!=admin and not _move_anonymous_actor(con,circle,uid,day,kind,raw,actor,admin):
-                    con.rollback()
-                    return {'state':'skipped'}
-                actor=admin
+    pause=activity.cfg(con,circle,'anon_daily_pause')
+    failure=''
+    if pause.get('day')==current:
+        failure=str(pause.get('reason') or '管理员刷新匿名昵称失败')
+    elif not anonymous_identity.refresh_admin(session,con,circle,now=now):
+        failure='管理员刷新匿名昵称失败，请确认是否已开通官方匿名区白名单'
+        con.execute("INSERT OR REPLACE INTO settings VALUES(?,?,?)",
+                    (circle,'anon_daily_pause',json.dumps({'day':current,'reason':failure,'at':now},ensure_ascii=False)))
+    if failure:
+        _note(con,circle,uid,failure)
+        con.commit()
+        return {'state':'anonymous_refresh_failed','send_detail':failure}
     # Reserve once before any external side effect. Never retry unknown submissions.
     reserved_at=int(time.time())
-    if persona_facts:
-        con.commit()
-        con.execute('BEGIN IMMEDIATE')
-        current_row=con.execute('SELECT actor,value,state FROM posting_queue WHERE circle=? AND id=?',(circle,uid)).fetchone()
-        if not current_row or tuple(current_row)!=(actor,raw,'scheduled'):
-            con.rollback()
-            return {'state':'skipped'}
-        chosen=persona_lock.pick(con,circle,actor,users,data['content'],kind,day,limit,data['board'],
-                                 session.uid,tasks.muted_actors(con,circle),exclude=uid,pinned=explicit or not str(task_id).startswith('default:'))
-        if not chosen:
-            return _persona_wait_or_skip(con,circle,uid,data,raw,now,manual)
-        if chosen!=actor:
-            actor=chosen
-            slot=con.execute('SELECT COALESCE(MAX(slot),-1)+1 FROM posting_queue WHERE circle=? AND actor=? AND day=? AND kind=?',
-                             (circle,actor,day,kind)).fetchone()[0]
-            con.execute('UPDATE posting_queue SET actor=?,slot=? WHERE circle=? AND id=?',(actor,slot,circle,uid))
-    if not post_schedule.reserve_submission(con,circle,kind,uid,raw,reserved_at):
-        if persona_facts:con.rollback()
+    if not _admin_job(session,actor,kind,task_id,data) or not activity.cfg(con,circle,'posting').get('anonymous_enabled'):
+        return {'state':'paused','send_detail':tasks.ANONYMOUS_ONLY}
+    if not post_schedule.reserve_submission(con,circle,kind,uid,raw,reserved_at,actor=actor):
         con.commit()
         return {'state':'spacing','send_detail':'同类帖子间隔过短，请稍后再发'}
     data['submitted_at']=reserved_at
@@ -762,34 +641,22 @@ def _publish(session,con,circle,uid,now=None,manual=False):
             import source_images
             uploaded=[source_images.upload_source(session,pic)
                       for pic in data['images']]
-        if kind=='anonymous' and _use_admin_anon:
-            path='/v7/feeds/dynamic' if uploaded else '/v7/feeds/text'
-            params={'circle_id':circle,'board_id':data['board'],'content':data['content'],'user_id':session.uid,'tid':uid,'decoration':'','statement_code':0,'anonymous':'1'}
-            if uploaded:params['dynamic_pic']=json.dumps(uploaded)
-            data['submitted_at']=int(time.time())
-            # Uncertain submissions must not be retried.
-            result=session.core(path,params,post=True)
-            if not isinstance(result,dict) or not isinstance(result.get('data') or {},dict):
-                raise ValueError('管理员匿名发帖回包格式无效，发布结果待核对')
-            feed=str((result.get('data') or {}).get('newFeedId') or '')
-        else:
-            path='/circle/bump/feeds/dynamic/v20' if uploaded else '/circle/bump/feeds/text/v20'
-            params={'circle_id':circle,'board_id':data['board'],'content':data['content'],'user_id':session.uid,'tid':uid,'decoration':'','statement_code':0}
-            if uploaded:params['dynamic_pic']=json.dumps(uploaded)
-            params['bump_user_id']=actor
-            if filler_quiet_hours(kind=kind):
-                con.execute("UPDATE posting_queue SET state='scheduled' WHERE circle=? AND id=? AND state='submitting'",(circle,uid))
-                con.commit()
-                return {'state':'quiet_hours','send_detail':'凌晨 01:00–05:00 暂停填充账号发帖'}
-            data['submitted_at']=int(time.time())
-            result=session.core(path,params,post=True);feed=str((result.get('data') or {}).get('newFeedId') or '')
+        if not _admin_job(session,actor,kind,task_id,data):raise ValueError(tasks.ANONYMOUS_ONLY)
+        path='/v7/feeds/dynamic' if uploaded else '/v7/feeds/text'
+        params={'circle_id':circle,'board_id':data['board'],'content':data['content'],'user_id':session.uid,'tid':uid,'decoration':'','statement_code':0,'anonymous':'1'}
+        if uploaded:params['dynamic_pic']=json.dumps(uploaded)
+        data['submitted_at']=int(time.time())
+        result=session.core(path,params,post=True)
+        if not isinstance(result,dict) or not isinstance(result.get('data') or {},dict):
+            raise ValueError('管理员匿名发帖回包格式无效，发布结果待核对')
+        feed=str((result.get('data') or {}).get('newFeedId') or '')
         if result.get('status')==100000 and feed:
             final='submitted'
             # Readback can lag. An uncertain readback never causes another send.
             read=session.core('/v7/feeds/show',{'feed_id':feed});f=(read.get('data') or {}).get('sourceFeed') or {}
             same=str((f.get('circle') or {}).get('circleId') or f.get('circleId'))==str(circle)
             if same and str(f.get('boardId'))==str(data['board']):
-                if kind!='anonymous' or f.get('anonymous') is True:
+                if f.get('anonymous') is True:
                     final='verified'
                     if kind=='anonymous':
                         cap=activity.cfg(con,circle,'capabilities');cap['anonymous_publish']=True
@@ -804,8 +671,6 @@ def _publish(session,con,circle,uid,now=None,manual=False):
         errlog.note('发帖结果待确认', detail)
     if final in {'submitted','verified'}:
         data['published_at']=int(time.time())
-        if persona_facts:
-            persona_lock.learn(con,circle,actor,persona_facts,reserved_at)
     data.update(feed_id=feed,url='https://hy.sns.sohu.com/?feedDetail='+feed if feed else '',result=final,send_detail=detail)
     con.execute('UPDATE posting_queue SET state=?,value=? WHERE circle=? AND id=?',(final,json.dumps(data,ensure_ascii=False),circle,uid))
     if detail:con.execute('UPDATE material_catalog SET reason=? WHERE circle=? AND job=?',(detail,circle,uid))
@@ -1132,100 +997,6 @@ def authorized_online(session,school,now=None):
 
 
 
-def _session_uid(path):
-    """读会话文件里的狐友账号，用来判断两个圈是不是同一个账号。"""
-    try:
-        import json as _json
-        from pathlib import Path as _Path
-        from cryptography.fernet import Fernet
-        key = _Path(path).with_name('vault.key')
-        data = _json.loads(Fernet(key.read_bytes()).decrypt(_Path(path).read_bytes()))
-        uid = str(data.get('uid') or '')
-        pp = ''
-        for c in data.get('cookies') or []:
-            if c.get('name') == 'pchypp':
-                pp = str(c.get('value') or '')
-        return uid, pp
-    except Exception:
-        return '', ''
-
-
-def borrow_session(school, circle):
-    """掉线时试着借同狐友账号的在线会话。
-
-    同一个狐友账号在多个圈子各扫过码，只有最后一次那份会话是活的，前面几份都是死的。
-    账号本身没坏，把活的那份拿来用就行，圈主不用重新扫码。
-
-    只在「狐友账号(uid)相同」时才借，借完还要真调一次接口确认，
-    借不到就返回 False，不影响原来的掉线判断。
-    """
-    try:
-        import json as _json
-        import os as _os
-        import shutil as _shutil
-        import sqlite3 as _sqlite3
-        import time as _time
-        from pathlib import Path as _Path
-        from cryptography.fernet import Fernet
-
-        reg_path = (_data_home() + '/registry/registry.sqlite3')
-        root = (_data_home() + '/school/tenants')
-        if not _os.path.exists(reg_path):
-            return False
-        reg = _sqlite3.connect('file:%s?mode=ro' % reg_path, uri=True, timeout=5)
-        online_dir = (_data_home() + '/registry/online')
-        rows = reg.execute('SELECT id FROM schools WHERE archived=0').fetchall()
-        members = {}
-        for child, owner in reg.execute('SELECT school,owner_school FROM school_memberships'):
-            members.setdefault(str(owner), []).append(str(child))
-        reg.close()
-
-        def path_of(sid):
-            d = _os.path.join(root, sid)
-            if not _os.path.isdir(d):
-                d = (_data_home() + '/school')
-            return _os.path.join(d, 'huyou-session.dpapi')
-
-        mine = path_of(school)
-        if not _os.path.exists(mine):
-            return False
-        my_uid, my_pp = _session_uid(mine)
-        if not my_uid:
-            return False
-
-        # 同圈主名下的其他圈子，找在线的、且狐友账号相同的
-        owner = school
-        for o, kids in members.items():
-            if school in kids:
-                owner = o
-                break
-        candidates = [x for x in ([owner] + members.get(owner, [])) if x != school]
-        for sid in candidates:
-            st = _os.path.join(online_dir, '%s.json' % sid)
-            try:
-                if not _json.load(open(st, encoding='utf-8')).get('online'):
-                    continue
-            except Exception:
-                continue
-            src = path_of(sid)
-            if not _os.path.exists(src):
-                continue
-            uid, pp = _session_uid(src)
-            if uid != my_uid or pp != my_pp:
-                continue
-            key = _Path(mine).with_name('vault.key')
-            data = _json.loads(Fernet(_Path(src).with_name('vault.key').read_bytes())
-                               .decrypt(_Path(src).read_bytes()))
-            _shutil.copy2(mine, mine + '.bak-borrow')
-            _Path(mine).write_bytes(Fernet(key.read_bytes()).encrypt(
-                _json.dumps(data).encode()))
-            print('[online] 借用了 %s 的会话（同狐友账号）' % sid, flush=True)
-            return True
-    except Exception as e:
-        print('[online] 借用会话失败：%s' % str(e)[:60], flush=True)
-    return False
-
-
 def online_probe(session,circle,school,now=None):
     """记一下管理员账号还在不在。
 
@@ -1252,12 +1023,6 @@ def online_probe(session,circle,school,now=None):
     if ok is None:
         print('[online] 这次没查出来：%s'%why,flush=True)
         return _ONLINE_OK
-    if ok is False:
-        # 判掉线之前先试着借同狐友账号的在线会话，借到了就不用让圈主重新扫码
-        if borrow_session(school,circle):
-            ok2,why2,status2=check_online(session,circle)
-            if ok2:
-                ok,why,status=ok2,why2,status2
     if ok:
         try:
             session.persist_verified_auth()
@@ -1290,7 +1055,7 @@ def _recover_due(con,circle,uid,now,reason,delay=60,gate=None):
 
 
 def _recover_due_locked(con,circle,uid,now,reason,delay,gate):
-    row=con.execute("SELECT day,kind,value FROM posting_queue WHERE circle=? AND id=? AND state='scheduled'",
+    row=con.execute("SELECT day,kind,value FROM posting_queue WHERE circle=? AND id=? AND state='scheduled' AND kind='anonymous' AND json_extract(value,'$.kind')='anonymous'",
                     (circle,uid)).fetchone()
     if not row:
         return
@@ -1357,7 +1122,7 @@ def _recover_due_locked(con,circle,uid,now,reason,delay,gate):
 def _check_empty_queue(con,circle,setting,now):
     """Flag an enabled window with no delivery or remaining work after two hours."""
     school=os.environ['HUYOU_SCHOOL']
-    for kind,key in (('normal','enabled'),('anonymous','anonymous_enabled')):
+    for kind,key in (('anonymous','anonymous_enabled'),):
         if not setting.get(key):
             continue
         begin,end,day=post_schedule.window(kind,now)
@@ -1367,7 +1132,7 @@ def _check_empty_queue(con,circle,setting,now):
                        "(state='scheduled' OR "+post_schedule.QUOTA_SENT_SQL+") LIMIT 1",
                        (circle,day,kind)).fetchone():
             continue
-        title=f'{day} {"普通" if kind=="normal" else "匿名"}发帖队列无可发任务'
+        title=f'{day} 匿名发帖队列无可发任务'
         import notices
         with registry.connect() as reg:
             if not notices.has(reg,school,'posting_health',title):
@@ -1414,7 +1179,7 @@ def _temporal_remove(con,circle,job,raw,d,why,now):
 
 def _seasonal_check(con,circle,now):
     import subject_policy
-    rows=con.execute("SELECT id,kind,value FROM posting_queue WHERE circle=? AND state IN ('scheduled','pending_review')",(circle,)).fetchall()
+    rows=con.execute("SELECT id,kind,value FROM posting_queue WHERE circle=? AND kind='anonymous' AND state IN ('scheduled','pending_review')",(circle,)).fetchall()
     for job,kind,raw in rows:
         d=json.loads(raw)
         at=int(d.get('scheduled_at') or d.get('planned_at') or now)
@@ -1433,11 +1198,9 @@ def tick(session,con,circle,key_path,now=None):
     now=int(now or time.time());publisher.schema(con);material_store.schema(con,circle)
     manual_schedule.schema(con)
     manual_schedule.reconcile(con,circle)
-    boost_accounts.retire(con,circle);con.commit()
+    con.commit()
     # Deliberate cleanup runs even when posting toggles are off, but never for expired access.
     if registry.access(os.environ['HUYOU_SCHOOL'])['active']:
-        import auto_identity,trial_guard
-        auto_identity.tick(session,con,circle,now,lambda: registry.access(os.environ['HUYOU_SCHOOL'])['active'] and not trial_guard.state(os.environ['HUYOU_SCHOOL']).get('locked'))
         try:
             import post_reconcile
             post_reconcile.tick(session,con,circle,now)
@@ -1456,7 +1219,6 @@ def tick(session,con,circle,key_path,now=None):
     except Exception as e:
         print('[alive] 回读失败 %s: %s'%(type(e).__name__,str(e)[:200]),flush=True)
     setting=activity.cfg(con,circle,'posting')
-    if fp.PAUSED:setting=dict(setting,enabled=False)
     if not registry.access(os.environ['HUYOU_SCHOOL'])['active']:return {'generated':0,'published':0}
     # 每次正常 tick 都维持 current+next 两条时间线，不再只在 daytime 补备分支建立。
     try:
@@ -1468,23 +1230,11 @@ def tick(session,con,circle,key_path,now=None):
         _check_empty_queue(con,circle,setting,now)
     except Exception:
         errlog.note('检查发帖空队列失败')
-    # 开关关闭时，把当天已排队的普通帖直接作废（素材退回）。
-    # 否则队列会一直躺着，等开关再打开时按过期的 scheduled_at 一次性补发出去，
-
-    if not setting.get('enabled'):
-        _day=post_schedule.window('normal',now)[2]
-        _stale=con.execute("SELECT id FROM posting_queue WHERE circle=? AND state='scheduled' "
-                           "AND kind='normal' AND day=?",(circle,_day)).fetchall()
-        for (_qid,) in _stale:
-            if con.execute("UPDATE posting_queue SET state='cancelled',value=json_set(value,'$.cancel_reason',?,'$.cancelled_at',?) "
-                           "WHERE circle=? AND id=? AND state='scheduled'",('填充账号暂停' if fp.PAUSED else '圈主关闭普通自动发帖',now,circle,_qid)).rowcount:
-                try: material_store.release(con,circle,_qid)
-                except Exception: errlog.note('作废队列退回素材失败',str(_qid))
-        if _stale: con.commit()
-
     _seasonal_check(con,circle,now)
-    # Dispatch one due item per tick, with a persisted school-wide spacing clock.
-    jobs=con.execute("SELECT id,value FROM posting_queue WHERE circle=? AND state='scheduled' ORDER BY json_extract(value,'$.scheduled_at'),created LIMIT 100",(circle,)).fetchall()
+    # 不改写历史普通稿，不为它们续排、补发或换号。
+    jobs=con.execute("SELECT id,value FROM posting_queue WHERE circle=? AND state='scheduled' "
+                     "AND kind='anonymous' AND actor=? AND task='default:anonymous:'||actor AND json_extract(value,'$.kind')='anonymous' "
+                     "ORDER BY json_extract(value,'$.scheduled_at'),created LIMIT 100",(circle,str(session.uid))).fetchall()
     published=0
     for uid,raw in jobs:
         now=int(time.time()) if live_clock else now
@@ -1531,10 +1281,10 @@ def _dispatch_due_soon(con,circle,setting,now):
     return con.execute("""
         SELECT 1 FROM posting_queue
         WHERE circle=? AND state='scheduled'
-          AND ((kind='normal' AND ?) OR (kind='anonymous' AND ?))
+          AND kind='anonymous' AND ?
           AND json_extract(value,'$.scheduled_at') BETWEEN ? AND ?
         LIMIT 1
-    """,(circle,bool(setting.get('enabled')),bool(setting.get('anonymous_enabled')),
+    """,(circle,bool(setting.get('anonymous_enabled')),
          now-900,now+300)).fetchone() is not None
 
 
@@ -1635,7 +1385,7 @@ def prepare_following_anonymous_cycle(session,con,circle,key_path,now,setting):
     if nbegin<=now:
         return 0
     _admin=bool(_should_use_admin_anon(setting,os.environ.get('HUYOU_SCHOOL',circle)))
-    if fp.PAUSED and not _admin:
+    if not _admin or not fp.admin(session,session.uid):
         return 0
     try:
         users=anonymous_identity.users(session,circle,minimum=0 if _admin else 3,
@@ -1654,8 +1404,6 @@ def prepare_following_anonymous_cycle(session,con,circle,key_path,now,setting):
     queue_snapshot.remember_plan(con,circle,'anonymous',nday,setting,plan.get('full_slots') or [])
     con.commit()
     tasks_for={}
-    for task in ([] if fp.PAUSED else tasks.effective_normal(session,con,circle,users,'anonymous')):
-        tasks_for.setdefault(str(task['actor']),task)
     if _admin and not tasks_for:
         tasks_for[str(session.uid)]={'id':'default:anonymous:'+str(session.uid),
                                      'actor':str(session.uid),'default':True}
@@ -1749,8 +1497,7 @@ def missed_prep_while_offline(school,circle,midnight,now):
 
 def daytime_prep_candidate(con, circle, school, setting, now, day, midnight):
     'Return the point-in-time evidence for a permitted out-of-window batch.'
-    from contextlib import closing
-    if not (setting.get('enabled') or setting.get('anonymous_enabled')):
+    if not setting.get('anonymous_enabled'):
         return ''
     if (fp.PAUSED and setting.get('admin_transition_day')==day
         and con.execute("SELECT 1 FROM sqlite_master WHERE name='daytime_prep_runs'").fetchone()
@@ -1767,38 +1514,8 @@ def daytime_prep_candidate(con, circle, school, setting, now, day, midnight):
     if not entitlement.get('active'):
         return ''
     if fp.PAUSED and setting.get('admin_transition_day')==day:return '管理员匿名切换'
-    with registry.connect() as reg:
-        trial=reg.execute("SELECT at FROM trial_apps WHERE school=? AND promoted_at IS NULL",(school,)).fetchone() if reg.execute("SELECT 1 FROM sqlite_master WHERE name='trial_apps'").fetchone() else None
-        if not trial:
-            trial=reg.execute(
-                "SELECT s.created FROM schools s JOIN service_access a ON a.circle=s.id "
-                "WHERE s.id=? AND s.note='手机号自助注册' AND a.opened=s.created "
-                "AND a.expires=s.created+259200", (school,)).fetchone()
-    meta=activity._posting_meta(con,circle)
-    opened=int(meta.get('first_opened') or min(meta.get('opened',{}).values(),default=0))
-    if trial and trial[0]<=opened<=now<trial[0]+3*86400 and opened>=midnight and not auto_prep_window(opened)[0]:
-        return '首次开启体验发帖'
     if missed_prep_while_offline(school,circle,midnight,now):
         return '离线恢复后补备'
-    _renew_at = 0
-    with registry.connect() as reg:
-        if reg.execute("SELECT 1 FROM sqlite_master WHERE name='subscription_orders'").fetchone():
-            for _circles_raw, _paid_at in reg.execute(
-                "SELECT circles, paid_at FROM subscription_orders WHERE state='paid' AND paid_at>=?",
-                (midnight,)).fetchall():
-                try:
-                    _clist = json.loads(_circles_raw or '[]')
-                except Exception:
-                    _clist = []
-                if school in _clist:
-                    _renew_at = max(_renew_at, int(_paid_at or 0))
-        if reg.execute("SELECT 1 FROM sqlite_master WHERE name='billing_payments'").fetchone():
-            _bp = reg.execute(
-                "SELECT MAX(created) FROM billing_payments WHERE created>=? AND account=?",
-                (midnight, school)).fetchone()
-            _renew_at = max(_renew_at, int((_bp[0] if _bp else 0) or 0))
-    if _renew_at >= midnight and not auto_prep_window(_renew_at)[0]:
-        return '续期恢复自动发帖'
     failure=0
     table=con.execute("SELECT 1 FROM sqlite_master WHERE name='source_draft_attempts'").fetchone()
     if table:
@@ -1855,39 +1572,25 @@ def ensure_dual_cycle_plans(con, circle, users, setting, now,*,allow_hint=True):
     if not users:
         return {}
     out = {}
-    muted = tasks.muted_actors(con, circle)
-    normal_users = [u for u in users if str(u.get('userId')) not in muted]
-    for kind in ('normal', 'anonymous'):
-        if fp.PAUSED and kind=='normal':continue
-        enabled = setting.get('anonymous_enabled' if kind == 'anonymous' else 'enabled', False)
-        if not enabled:
-            continue
-        out[kind] = {}
-        for offset in (0, 1):
-            if offset == 0:
-                begin, end, day = post_schedule.window(kind, now)
-                anchor = max(now, begin) if kind == 'anonymous' else now
-                full_win = (kind == 'anonymous')
-            else:
-                begin, end, day = post_schedule.next_window(kind, now)
-                anchor = begin + 60
-                full_win = True
-            if kind == 'anonymous':
-                limit = min(anonymous_rotation.MAX_PER_NIGHT, int(setting.get('anonymous_daily_limit', anonymous_rotation.MAX_PER_NIGHT) or 0))
-                plan = post_schedule.anonymous_plan(con, circle, users, limit, anchor, full_window=full_win if allow_hint else None)
-                full = plan.get('full_slots') or plan.get('slots') or []
-            else:
-                plan = activity.plan(con, circle, normal_users, anchor)
-                full = (plan.get('generation_slots') or []) + (plan.get('boost_slots') or []) + (plan.get('missed') or [])
-            if full:
-                queue_snapshot.remember_plan(con, circle, kind, day, setting, full)
-            out[kind][offset] = {'day': day, 'count': len(full)}
+    if not setting.get('anonymous_enabled') or setting.get('anonymous_use_admin') is not True:
+        return out
+    kind='anonymous'
+    out[kind]={}
+    limit=min(anonymous_rotation.MAX_PER_NIGHT,int(setting.get('anonymous_daily_limit',anonymous_rotation.MAX_PER_NIGHT) or 0))
+    for offset in (0,1):
+        begin,_,day=(post_schedule.next_window if offset else post_schedule.window)(kind,now)
+        anchor=begin+60 if offset else max(now,begin)
+        plan=post_schedule.anonymous_plan(con,circle,users,limit,anchor,full_window=True if allow_hint else None)
+        full=plan.get('full_slots') or plan.get('slots') or []
+        if full:queue_snapshot.remember_plan(con,circle,kind,day,setting,full)
+        out[kind][offset]={'day':day,'count':len(full)}
     return out
 
 
 def ensure_dual_cycle_timeline(session, con, circle, setting, now):
     """Fetch the school users and refresh current+next timelines; best-effort only."""
     admin_prov = _should_use_admin_anon(setting, os.environ.get('HUYOU_SCHOOL', circle))
+    if not admin_prov or not fp.admin(session,session.uid):return {}
     try:
         users = anonymous_identity.users(session, circle,
             minimum=0 if admin_prov else 3,
@@ -1906,10 +1609,10 @@ def prepare_slots(session,con,circle,key_path,now,manual_kind=None,request_id=No
     generated=0
     reason='今天没有符合发布窗口、提前量和额度的可用时点'
     setting=activity.cfg(con,circle,'posting')
-    if fp.PAUSED:
-        setting=dict(setting,enabled=False)
-        if manual_kind=='normal' or not setting.get('anonymous_enabled') or not _should_use_admin_anon(setting,os.environ.get('HUYOU_SCHOOL',circle)):
-            return {'generated':0,'state':'waiting','reason':fp.MESSAGE}
+    if manual_kind not in (None,'anonymous') or not fp.admin(session,session.uid):
+        return {'generated':0,'state':'waiting','reason':tasks.ANONYMOUS_ONLY}
+    if not setting.get('anonymous_enabled') or not _should_use_admin_anon(setting,os.environ.get('HUYOU_SCHOOL',circle)):
+        return {'generated':0,'state':'waiting','reason':'管理员匿名发帖未开启'}
     if yield_to_dispatch and _dispatch_due_soon(con,circle,setting,int(time.time())):
         return {'generated':0,'state':'waiting','reason':'优先发送临近时点的已排帖子'}
     if not manual_kind and activity.posting_waiting_for_cutoff(con,circle,now):
@@ -1940,11 +1643,6 @@ def prepare_slots(session,con,circle,key_path,now,manual_kind=None,request_id=No
             prep_deadline=post_schedule.window('anonymous',now)[1]
         else:
             prep_deadline=midnight+(45*60 if local.hour==0 and local.minute<45 else 86400)
-        if not fp.PAUSED and daytime=='首次开启体验发帖' and 'normal_daily_limit' not in setting:
-            con.execute("UPDATE settings SET value=json_set(value,'$.normal_daily_limit',20) "
-                        "WHERE circle=? AND scope='posting' AND json_type(value,'$.normal_daily_limit') IS NULL",(circle,))
-            con.commit()
-            setting=activity.cfg(con,circle,'posting')
         _admin_anon_day=bool(_should_use_admin_anon(setting,os.environ.get('HUYOU_SCHOOL',circle)))
         try:
             daytime_users=anonymous_identity.users(session,circle,
@@ -1953,31 +1651,17 @@ def prepare_slots(session,con,circle,key_path,now,manual_kind=None,request_id=No
         except Exception:
             return {'generated':0,'state':'waiting','reason':'读取发帖账号失败'}
         daytime_plans={}
-        for kind in ('normal','anonymous'):
-            if not setting.get('anonymous_enabled' if kind=='anonymous' else 'enabled',False):
-                continue
-            if kind=='anonymous':
-                anchor=max(now,post_schedule.window('anonymous',now)[0])
-                users=daytime_users
-                if not users and _admin_anon_day:
-                    users=[{'userId':str(session.uid),'userName':'管理员账号'}]
-                plan=post_schedule.anonymous_plan(con,circle,users,setting.get('anonymous_daily_limit',anonymous_rotation.MAX_PER_NIGHT),anchor,full_window=False)
-                full=plan['full_slots']
-            else:
-                begin,_,cycle=post_schedule.window(kind,now)
-                anchor=now if cycle==calendar_day else begin+86400
-                muted=tasks.muted_actors(con,circle)
-                users=[u for u in daytime_users if str(u.get('userId')) not in muted]
-                if len(users)<3:
-                    continue
-                plan=activity.plan(con,circle,users,anchor,default_limit=20 if daytime=='首次开启体验发帖' else None)
-                full=plan['generation_slots']+plan.get('boost_slots',[])+plan.get('missed',[])
-            _,end,cycle=post_schedule.window(kind,anchor)
-            if cycle==calendar_day:
-                queue_snapshot.remember_plan(con,circle,kind,cycle,setting,full)
-                candidates=plan['slots'] if kind=='anonymous' else plan['generation_slots']+plan.get('boost_slots',[])
-                if any(now<slot['at']<end for slot in candidates):
-                    daytime_plans[kind]=(anchor,users,plan)
+        kind='anonymous'
+        anchor=max(now,post_schedule.window(kind,now)[0])
+        users=daytime_users
+        if not users and _admin_anon_day:
+            users=[{'userId':str(session.uid),'userName':'管理员账号'}]
+        plan=post_schedule.anonymous_plan(con,circle,users,setting.get('anonymous_daily_limit',anonymous_rotation.MAX_PER_NIGHT),anchor,full_window=False)
+        _,end,cycle=post_schedule.window(kind,anchor)
+        if cycle==calendar_day:
+            queue_snapshot.remember_plan(con,circle,kind,cycle,setting,plan['full_slots'])
+            if any(now<slot['at']<end for slot in plan['slots']):
+                daytime_plans[kind]=(anchor,users,plan)
         con.commit()
         try:
             ensure_dual_cycle_plans(con,circle,daytime_users,setting,now,allow_hint=not manual_kind)
@@ -1998,7 +1682,7 @@ def prepare_slots(session,con,circle,key_path,now,manual_kind=None,request_id=No
         con.execute("INSERT INTO events(circle,category,at,detail) VALUES(?,'posting',?,?)",
                     (circle,now,json.dumps({'action':'窗口外自动补备','reason':daytime,'day':calendar_day},ensure_ascii=False)))
         con.commit()
-    _quota_total=int(setting.get('normal_daily_limit') or 20)+int(setting.get('anonymous_daily_limit') or 8)
+    _quota_total=int(setting.get('anonymous_daily_limit') or 8)
     _max_try=recovery_attempts or (60 if manual_kind else max(30,int(_quota_total*1.8)) if auto_prepare else 5)
     if manual_kind and not setting.get('anonymous_enabled' if manual_kind=='anonymous' else 'enabled',False):
         return {'state':'waiting','reason':'此类发帖开关未开启'}
@@ -2012,7 +1696,7 @@ def prepare_slots(session,con,circle,key_path,now,manual_kind=None,request_id=No
             note_prep_model_failure(con,circle,now)
         return {'generated':0,'state':'waiting','reason':'发帖模型尚未配置'}
     cycle_users=[]
-    for kind in ([manual_kind] if manual_kind else ['normal','anonymous']):
+    for kind in ('anonymous',):
         if not setting.get('anonymous_enabled' if kind=='anonymous' else 'enabled',False):continue
         _admin_anon_mode=bool(kind=='anonymous' and _should_use_admin_anon(setting,os.environ.get('HUYOU_SCHOOL',circle)))
         _opened=activity.posting_opened(con,circle,kind,now) if not manual_kind else 0
@@ -2029,17 +1713,12 @@ def prepare_slots(session,con,circle,key_path,now,manual_kind=None,request_id=No
         if kind=='anonymous' and _offpeak and not manual_kind:
             _ab,_ae,_=post_schedule.window('anonymous',now)
             _plan_now=_ab if now<_ab else post_schedule.next_window('anonymous',now)[0]
-        if kind=='normal' and _offpeak and not manual_kind:
-            begin,end,_day=post_schedule.window(kind,_plan_now)
-            if end<=now:
-                _plan_now=begin+86400
         waiting=not daytime and bool(manual_schedule.ready_sources(con,circle,kind,post_schedule.window(kind,_plan_now)[2],1))
         season_slots=set() if manual_kind or daytime or waiting else _seasonal_slots(con,circle,kind,now)
         if season_slots and not auto_prepare:
             _plan_now=min(season_slots)
         if not (auto_prepare or manual_kind or waiting or season_slots):
             continue
-        # 匿名帖和普通帖一样由填充号发。管理员自己发，平台按请求 IP 记属地（服务器在上海）。
         try:
             if daytime:
                 users=daytime_plans[kind][1]
@@ -2055,40 +1734,24 @@ def prepare_slots(session,con,circle,key_path,now,manual_kind=None,request_id=No
                 _dup=con.execute("SELECT 1 FROM events WHERE circle=? AND category='posting' AND json_extract(detail,'$.action')='排期失败' AND at>? LIMIT 1",(circle,int(time.time())-3600)).fetchone()
                 if not _dup:
                     con.execute('INSERT INTO events(circle,category,at,detail) VALUES(?,?,?,?)',
-                        (circle,'posting',int(time.time()),json.dumps({'action':'排期失败','result':'停摆','kind':kind,'reason':'取填充账号失败：%s'%_e},ensure_ascii=False)))
+                        (circle,'posting',int(time.time()),json.dumps({'action':'排期失败','result':'停摆','kind':kind,'reason':'获取管理员身份失败：%s'%_e},ensure_ascii=False)))
                     con.commit()
             except Exception:
                 pass
             continue
-        # 勾了「不参与自动发帖」的账号先剔出去，再排期 —— 名额分给剩下的账号，不是空占着
         known_users=users
-        if users and (not cycle_users or kind=='normal'):
-            cycle_users=list(users)
-        _skip=tasks.muted_actors(con,circle) if kind=='normal' else set()
-        if _skip:users=[u for u in users if str(u.get('userId')) not in _skip]
+        if users and not cycle_users:cycle_users=list(users)
         if daytime:
             plan=daytime_plans[kind][2]
         else:
-            plan=post_schedule.anonymous_plan(con,circle,users,setting.get('anonymous_daily_limit',anonymous_rotation.MAX_PER_NIGHT),_plan_now,full_window=bool(_opened)) if kind=='anonymous' else activity.plan(con,circle,users,_plan_now,reuse_released=manual_kind=='normal')
+            plan=post_schedule.anonymous_plan(con,circle,users,setting.get('anonymous_daily_limit',anonymous_rotation.MAX_PER_NIGHT),_plan_now,full_window=bool(_opened))
         begin,end,day=post_schedule.window(kind,_plan_now)
         if now>=end:continue
         tasks_for={}
-        for task in ([] if fp.PAUSED else tasks.effective_normal(session,con,circle,users,kind)):tasks_for.setdefault(task['actor'],task)
-        # tasks.effective_normal 会按历史规则剔除管理员；0 个填充号时管理员就是匿名帖唯一身份。
         if kind=='anonymous' and _admin_anon_mode and not tasks_for:
             tasks_for[str(session.uid)]={'id':'default:anonymous:'+str(session.uid),
                                          'actor':str(session.uid),'default':True}
-        # Prepare ahead, but never move the actual send time before the selected slot.
-        # 活跃账户多出来的那些点也要一起排，不然它超出 3 条的那几条永远没机会生成
-        # 手动排期要落在「空着的时点」上，不是「还没生成过的时点」。
-        # 当天时点全部生成过之后 generation_slots 是空的，手动加入就会报
-        # 「今天没有符合提前量和额度的可用时点」——其实排期表里还有空位。
-        if manual_kind:
-            main_slots=plan['slots']
-        else:
-            main_slots=plan['generation_slots'] if kind=='normal' else plan['slots']
-        _all=list(main_slots)+list(plan.get('boost_slots') or [])
-        _all.sort(key=lambda x:x['at'])
+        _all=sorted(plan['slots'],key=lambda x:x['at'])
         queue_snapshot.remember_plan(con,circle,kind,day,setting,_all)
         # 一次把当天剩余时点全部准备好，队列不再只备一条。
         # 内容仍按各自 planned_at 审（时间规则用计划时刻），到点直接发，不再现场生成。
@@ -2116,10 +1779,7 @@ def prepare_slots(session,con,circle,key_path,now,manual_kind=None,request_id=No
             existing_counts=dict(con.execute("SELECT actor,count(*) FROM posting_queue WHERE circle=? AND day=? "
                                              "AND kind=? AND "+post_schedule.QUOTA_RESERVED_SQL+" GROUP BY actor",
                                              (circle,day,kind)))
-            if kind=='normal':
-                eligible=[actor for actor in tasks_for if existing_counts.get(actor,0)<3]
-            else:
-                eligible=list(tasks_for)
+            eligible=list(tasks_for)
             if open_points and eligible:
                 spare=min(eligible,key=lambda actor:existing_counts.get(actor,0))
                 for at in open_points:
@@ -2138,7 +1798,7 @@ def prepare_slots(session,con,circle,key_path,now,manual_kind=None,request_id=No
                     (circle,day,kind))}
                 _free_manual.update(queue_snapshot.available_manual_points(
                     con,circle,kind,setting,now,[x['at'] for x in slots],cycle_offset=manual_offset))
-                _lim=int(setting.get('anonymous_daily_limit',anonymous_rotation.DEFAULT_PER_NIGHT) if kind=='anonymous' else setting.get('normal_daily_limit',30))
+                _lim=int(setting.get('anonymous_daily_limit',anonymous_rotation.DEFAULT_PER_NIGHT))
                 if not _free_manual and len(_occ)<_lim and tasks_for and now+360<end-600:
                     _left=max(now+360,begin);_right=end-600
                     _taken=sorted(x for x in _occ if _left<=x<=_right)

@@ -7,6 +7,7 @@ services:
       - school-data:/data
     environment:
       - HUYOU_PUBLIC_ORIGIN
+      - HUYOU_SUBMISSION_TOKEN
       - HUYOU_APP_ID
       - HUYOU_CLIENT_ID
       - HUYOU_CLIENT_SECRET

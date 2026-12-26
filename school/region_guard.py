@@ -117,7 +117,7 @@ def mismatch(text,geo):
 
 def reason(con,circle,value):
     source_type=value.get('source_type')
-    if source_type in ('local_history','local_channel','local_original'):
+    if source_type in ('local_history','local_original'):
         return ''
     source=str(value.get('source') or value.get('id') or value.get('material_source') or '')
     if source_type not in ('package','huyou') and not source.startswith('tdoc-'):

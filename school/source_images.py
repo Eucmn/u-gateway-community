@@ -1,6 +1,6 @@
 """Official web multipart image upload; public-CDN downloads never carry login cookies."""
 import urllib.request,urllib.parse,json,time,secrets,hashlib
-import channel_images
+import local_images
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*args,**kwargs):raise ValueError('图片地址发生跳转')
@@ -30,12 +30,10 @@ def upload_bytes(session,raw,width,height,mime='image/png',proxy=None):
  return {'p':key,'w':int(width),'h':int(height),'f':'1'}
 
 def upload_source(session,pic,proxy=None):
- # Channel images are already downloaded to Huyou-local media. Never depend on
- # the original Tencent URL at send time: it may have expired or need cookies.
- local=channel_images.read_local(pic)
+ local=local_images.read_local(pic)
  if local:
-  width,height=channel_images.dimensions(pic)
-  return upload_bytes(session,local,width,height,channel_images.mime_of(pic),proxy=proxy)
+  width,height=local_images.dimensions(pic)
+  return upload_bytes(session,local,width,height,local_images.mime_of(pic),proxy=proxy)
  from hot_topics import image_url
  url=image_url(pic.get('url'))
  if not url:raise ValueError('图片来源无效')

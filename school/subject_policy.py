@@ -228,7 +228,7 @@ SUMMER_SUN=re.compile(
 
 
 # 只拦“当前/将要发生”的校历动作；回忆、转述和过去式放行。
-CALENDAR_LOCAL_EXEMPT = {'local_history', 'local_channel'}
+CALENDAR_LOCAL_EXEMPT = {'local_history'}
 _GRADUATION = re.compile(
     r'拍毕业照|毕业照|毕业答辩|毕业典礼|离校手续|散伙饭|毕业聚餐')
 _GRADUATION_PAST = re.compile(
@@ -463,7 +463,7 @@ def temporal(value,at=None):
             return 'block','时效错位：素材有效期已过'
     except (TypeError,ValueError):return 'review','时效待核：有效期无法识别'
     day=_day(at)
-    local=value.get('source_type') in ('local_history','local_channel')
+    local=value.get('source_type') in ('local_history','manual')
     kind=value.get('kind') or value.get('suggested_kind') or ('anonymous' if value.get('source_anonymous') else 'normal')
     city=school_city(_cross_terms()[0]) if '来' in text and not local else ''
     blocks,checks,clean=_contexts(text,day,local,kind,city)
@@ -1115,7 +1115,7 @@ def late_time_reason(text, now=None):
 def publish_reason(con,circle,value,at):
     """发布/排期前统一审核：内容合规 + 实际发布时间。返回第一条原因。"""
     _v=value if isinstance(value,dict) else {}
-    _trusted=(_v.get('source_type')=='local_channel' and str(_v.get('source_circle_id') or '')==str(circle))
+    _trusted=False
     result=assess(con,circle,value,now=at,trusted_local=_trusted)
     if result.get('blocked'):return result.get('reason') or ''
     text=str((value or {}).get('content') if isinstance(value,dict) else (value or ''))
@@ -1550,7 +1550,6 @@ def personalized_exam_experience(text):
 
 
 # 通用素材（腾讯文档/基础包/旧狐友包）的高考时令与院校层次硬规则。
-# local_history/local_channel 不走这两条，避免误伤本校旧帖和频道采集。
 _GAOKAO = re.compile(
     r'高考|高考生|高考出分|高考成绩|高考查分|高考分数|高考题|高考志愿|志愿填报|填报志愿|'
     r'分数线|一本线|二本线|特招线|高考录取|高考作文|高考报名|高考结束|高考完')
@@ -1680,7 +1679,7 @@ def assess(con,circle,value,now=None,include_time=True,stage='publish',trusted_l
     _vent = campus_vent_reason(text)
     if _vent:
         return {'blocked':True,'why':'campus_vent','subjects':[],'reason':_vent}
-    # 校历强时令：通用素材按真实月份硬拦反季节内容，本校历史/频道素材豁免
+    # 校历强时令：通用素材按真实月份硬拦反季节内容，本校历史素材豁免
     _calendar=calendar_reason(text,now,_src_type) if include_time else ''
     if _calendar:
         return {'blocked':True,'why':'calendar','subjects':[],'reason':_calendar}
@@ -1891,8 +1890,7 @@ def _sweep_impl(con,circle,history=False):
     tables={r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not {'material_catalog','hot_sources'}<=tables:return 0
     count=0
-    clause="m.state!='deleted'" if history else ("m.state IN ('pending','drafted','disputed') "
-            "AND NOT (m.state='disputed' AND json_extract(s.value,'$.source_type')='local_channel')")
+    clause="m.state!='deleted'" if history else "m.state IN ('pending','drafted','disputed')"
     if history:
         rows=con.execute("SELECT m.source,s.value FROM material_catalog m JOIN hot_sources s ON s.circle=m.circle AND s.id=m.source WHERE m.circle=? AND "+clause,(circle,)).fetchall()
     else:
@@ -1912,8 +1910,7 @@ def _sweep_impl(con,circle,history=False):
         rows=[(r[0],r[1]) for r in rows]
     for i,(source,raw) in enumerate(rows,1):
         value=json.loads(raw)
-        trusted=(value.get('source_type')=='local_channel'
-                 and str(value.get('source_circle_id') or '')==str(circle))
+        trusted=False
         decision=assess(con,circle,value,trusted_local=trusted)
         if decision['blocked']:
             count+=skip_source(con,circle,source,decision['reason'])
@@ -2148,27 +2145,9 @@ def recent_topic_reason(con, circle, text, now, exclude_job=None):
 
 
 def valid_until_reason(con,circle,data,at=None):
-    """Return a hard expiry reason for a local_channel item at the target time."""
-    value=dict(data or {})
-    source=str(value.get('material_source') or '')
-    prior={}
-    if source:
-        try:
-            row=con.execute('SELECT value FROM hot_sources WHERE circle=? AND id=?',(circle,source)).fetchone()
-            if row:prior=json.loads(row[0]) or {}
-        except Exception:
-            prior={}
-    stamp=int(at or time.time())
-    _,issue=temporal_job(con,circle,value,stamp)
-    if issue:return issue
-    for item in (prior,value):
-        if item.get('source_type')!='local_channel':
-            continue
-        try:until=int(item.get('source_valid_until') or 0)
-        except (TypeError,ValueError):until=0
-        if until and stamp>=until:
-            return '频道采集素材已超过有效期'
-    return ''
+    '''Check the local item against the intended publishing time.'''
+    _,issue=temporal_job(con,circle,dict(data or {}),int(at or time.time()))
+    return issue or ''
 
 
 def dispatch_reason(con,circle,data,now=None):
@@ -2183,7 +2162,7 @@ def dispatch_reason(con,circle,data,now=None):
             if prior.get('source_type')=='local_original' and prior.get('creation_valid_until'):
                 if int(time.time() if now is None else now)>=int(prior['creation_valid_until']):
                     return '创作素材已超过近期发布时限'
-            _trusted=(prior.get('source_type')=='local_channel' and str(prior.get('source_circle_id') or '')==str(circle))
+            _trusted=False
             if data.get('exclude_job') or data.get('queue_id') or data.get('job'):
                 prior['exclude_job']=data.get('exclude_job') or data.get('queue_id') or data.get('job')
             original=assess(con,circle,prior,now,trusted_local=_trusted)
@@ -2191,7 +2170,7 @@ def dispatch_reason(con,circle,data,now=None):
             value['subject']=prior.get('subject')
             if prior.get('source_type'):
                 value['source_type']=prior['source_type']
-    _final_trusted=(value.get('source_type')=='local_channel' and str(value.get('source_circle_id') or '')==str(circle))
+    _final_trusted=False
     return (assess(con,circle,value,now,trusted_local=_final_trusted)['reason']
             or editor_fact_reason(str(value.get('content') or ''),value.get('semantic_facts'),now,
                                   source_type=value.get('source_type')))

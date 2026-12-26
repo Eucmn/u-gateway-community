@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+import os
 
 SCOPE = 'notification_registry'
 OPERATIONS = {
@@ -32,6 +33,11 @@ def load(con, circle, legacy):
     return state
 
 
+def callback_current(bot):
+    origin = os.environ.get('HUYOU_PUBLIC_ORIGIN','')
+    return bool(origin and bot.get('callback_origin') == origin and bot.get('callback_key'))
+
+
 def public(state, private_bound=None):
     group_bots = {g.get('bot_id') for g in state.get('groups', {}).values() if g.get('bot_id')}
     bound_set = set(private_bound or ())
@@ -39,8 +45,8 @@ def public(state, private_bound=None):
         'bots': [{
             'id': key,
             'name': bot['name'],
-            'webhook_verified': bool(bot.get('webhook_verified')),
-            'verified': bool(bot.get('webhook_verified') or key in group_bots or key in bound_set),
+            'webhook_verified': bool(callback_current(bot) and bot.get('webhook_verified')),
+            'verified': bool((callback_current(bot) and bot.get('webhook_verified')) or key in group_bots or key in bound_set),
         } for key, bot in state['bots'].items()],
         'groups': [{'id': key, 'name': group['name'], 'bot_id': group['bot_id']}
                    for key, group in state['groups'].items()],
@@ -61,7 +67,7 @@ def mark_webhook_verified(con, circle, bot_id, now=None):
     except Exception:
         return False
     bot = (state.get('bots') or {}).get(bot_id)
-    if not isinstance(bot, dict):
+    if not isinstance(bot, dict) or not callback_current(bot):
         return False
     if bot.get('webhook_verified'):
         return True

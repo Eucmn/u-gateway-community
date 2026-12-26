@@ -61,14 +61,16 @@ def last_submission(con,circle,kind):
         (circle,kind)).fetchone()
     return int(row[0] or 0)
 
-def reserve_submission(con,circle,kind,uid,raw,now):
+def reserve_submission(con,circle,kind,uid,raw,now,*,actor=None):
+    if kind!='anonymous' or not actor:return False
     # Perform the spacing check and claim in one write so overlapping senders cannot both pass.
-    gap=ANONYMOUS_MIN_GAP if kind=='anonymous' else MIN_GAP
+    gap=ANONYMOUS_MIN_GAP
     return con.execute(f"""UPDATE posting_queue SET state='submitting',value=json_set(value,'$.submitted_at',?)
-        WHERE circle=? AND id=? AND kind=? AND state='scheduled' AND value=?
+        WHERE circle=? AND id=? AND kind=? AND actor=? AND state='scheduled' AND value=?
+        AND json_extract(value,'$.kind')='anonymous' AND task='default:anonymous:'||actor
         AND NOT EXISTS (SELECT 1 FROM posting_queue WHERE circle=? AND kind=? AND
             ({QUOTA_SENT_SQL}) AND {_SUBMISSION_STAMP}>?)""",
-        (now,circle,uid,kind,raw,circle,kind,now-gap)).rowcount==1
+        (now,circle,uid,kind,actor,raw,circle,kind,now-gap)).rowcount==1
 
 
 def to_minute(value,default=0):

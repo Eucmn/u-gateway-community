@@ -1,44 +1,8 @@
-"""单校功能分级：普通学校只开放基础发帖链路，测试版学校全部开放。
-
-判定来源只有一个：中央登记库 schools.beta，也就是总后台卡片上那个「测试功能」开关。
-本模块只做策略判断，不写库。前端隐藏菜单不算数，server.py 在派发请求前拦截。
-"""
-
-def _data_home():
-    import os
-    from pathlib import Path
-    return Path(os.environ.get("HUYOU_DATA_DIR", Path(__file__).resolve().parents[1] / "data")).resolve().as_posix()
-
-import json,os,sqlite3,time
+"""Status and feature switches in a single local school."""
+import json
 
 # 普通学校（beta=0）开放的功能键
 BASE=('overview','accounts','posting','anonymous','materials','posting_logs','comments','interaction','move','knowledge','qa','content_monitor')
-
-# 体验学校（自助申请、还没转正）不开放资料库这几块，其余同普通学校。
-# 判定读中央登记库：trial_apps 有记录且 promoted_at 为空。读不到就按「不是体验」，正式学校不受影响。
-TRIAL_DENY=()   # 2026-11-07 体验校功能与正式校一致，不再拦任何页；要再拦就往元组里加 key
-_TRIAL_CACHE={}
-
-
-def trial_school(school=None):
- """这所学校是不是还在体验期。带 30 秒缓存，渲染一次页面不用反复开库。"""
- school=school or os.environ.get('HUYOU_SCHOOL','')
- if not school:return False
- now=time.time()
- hit=_TRIAL_CACHE.get(school)
- if hit and now-hit[1]<30:return hit[0]
- value=False
- try:
-  db=os.environ.get('HUYOU_REGISTRY',(_data_home() + '/registry/registry.sqlite3'))
-  con=sqlite3.connect('file:%s?mode=ro'%db,uri=True,timeout=2)
-  try:
-   row=con.execute('SELECT promoted_at FROM trial_apps WHERE school=?',(school,)).fetchone()
-   value=bool(row and not row[0])
-  finally:con.close()
- except Exception:
-  value=False
- _TRIAL_CACHE[school]=(value,now)
- return value
 
 # 会执行动作的功能（各自一个开关），顺序即首页展示顺序
 FEATURES=(('anonymous','匿名发帖'),('move','移帖'),('content_monitor','内容监测'),
@@ -105,7 +69,7 @@ LOG_CATEGORY={'posting':'posting_logs','interaction':'interaction','governance':
 # /api/config 的配置类别 → 功能键；model/vision/contact 属于初始化，不受限
 CONFIG_SCOPE={'posting':'posting','qa':'qa','admin_ai':'qa','collector':'knowledge','move':'move','governance':'move','comment':'comments'}
 
-DENY='该功能未开通，需要开通请联系超级管理员'
+DENY='此功能在本实例不可用'
 
 
 def feature(path,body):
@@ -120,10 +84,8 @@ def feature(path,body):
 
 
 def open_for(beta,path,body):
- """beta=True 全开；否则只有 BASE 里的功能可用。体验学校再扣掉资料库那几块。"""
  if beta:return True
  key=feature(path,body)
- if key in TRIAL_DENY and trial_school():return False
  return key is None or key in BASE
 
 
@@ -131,5 +93,4 @@ def page_open(beta,name):
  """侧栏某个页面是否可用；未登记的页面按未开通处理。"""
  if beta:return True
  key=PAGES.get(name)
- if key in TRIAL_DENY and trial_school():return False
  return key in BASE

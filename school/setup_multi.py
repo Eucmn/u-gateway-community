@@ -1,5 +1,4 @@
 import html,json
-import school_pages
 def page(token,name,state):
  esc=html.escape
  def box(title,body):return '<section style="margin:20px 0;padding:18px;background:#f8f9f4;border-radius:12px"><h2>'+title+'</h2>'+body+'</section>'

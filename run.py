@@ -125,7 +125,6 @@ def initialize(args):
         con.execute('CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY,circle TEXT,category TEXT,at INTEGER,detail TEXT)')
         registry.schema(con)
         school_auth.schema(con)
-        circle_membership.schema(con)
         record = con.execute('SELECT school FROM local_instance WHERE id=1').fetchone()
         if record:
             school = record[0]
@@ -178,6 +177,7 @@ def make_handler(app, args, code_path):
     import registry
     import school_auth
     import circle_membership
+    import channel_submission
     school = app.SCHOOL_ID
     page = (ROOT / 'school' / 'local-login.html').read_text(encoding='utf-8')
     origins = {f'{host}:{args.port}': f'http://{host}:{args.port}' for host in ['localhost', '127.0.0.1']}
@@ -206,7 +206,7 @@ def make_handler(app, args, code_path):
                 return False
             if not origin and self.command == 'GET':
                 return True
-            if self.direct_callback():
+            if self.direct_callback() or channel_submission.receiver_allowed(self, args.public_origin):
                 return True
             return bool(origin and origin == origins.get(self.headers.get('Host', '').lower()))
 
@@ -245,6 +245,22 @@ def make_handler(app, args, code_path):
                 return self.send({'error':'请求长度无效'},400)
             if self.direct_callback():
                 return super().do_POST()
+            if self.path == channel_submission.PATH:
+                if not channel_submission.receiver_allowed(self, args.public_origin):
+                    return self.send({'error':'未配置或无权接稿'},403)
+                if not 0 < int(sizes[0]) <= 4096 or self.headers.get_content_type() != 'application/json':
+                    return self.send({'error':'接稿请求格式无效'},400)
+                if not app.CIRCLE or not registry.access(school)['active']:
+                    return self.send({'error':'当前圈子不可用'},403)
+                try:
+                    payload = json.loads(self.rfile.read(int(sizes[0])))
+                    if not isinstance(payload,dict):
+                        raise ValueError()
+                    with app.connect() as con:
+                        result = channel_submission.export(con,app.CIRCLE,school,payload)
+                except (ValueError,TypeError,OverflowError,RecursionError):
+                    return self.send({'error':'接稿请求无效'},400)
+                return self.send(result)
             if self.path in (LOGIN_PATH, LOGOUT_PATH, SETUP_PATH):
                 if int(sizes[0]) > 4096 or self.headers.get_content_type() != 'application/json':
                     return self.send({'error':'登录请求格式无效'},400)
@@ -258,8 +274,8 @@ def make_handler(app, args, code_path):
                     return self.auth_action(body)
             if not self.current():
                 return self.send({'error':'请先登录'},401)
-            if (not self.path.startswith('/api/') or self.path.startswith(('/api/qq-pair/', '/api/qq-pair-relay/'))
-                    or self.path in ('/api/workspaces','/api/platform','/api/channel-submission',
+            if (not self.path.startswith('/api/') or self.path.startswith('/api/qq-pair/')
+                    or self.path in ('/api/workspaces','/api/platform',
                                      '/api/school-signup','/api/school-register','/api/school-verify')):
                 return self.send({'error':'独立单校实例不提供该入口'},404)
             return super().do_POST()
@@ -273,7 +289,6 @@ def make_handler(app, args, code_path):
                     sid, selected = school_auth.school_of(con,self.headers.get('Cookie'))
                     if sid and selected == school:
                         con.execute('DELETE FROM school_sessions WHERE sid=?',(sid,))
-                        con.execute('DELETE FROM school_session_owners WHERE sid=?',(sid,))
                 return self.auth_reply('',0)
             if auth.blocked(ip):
                 return self.send({'error':'尝试过多，5 分钟后请重试。'},429)

@@ -16,7 +16,7 @@ def _data_home():
 import datetime, difflib, hashlib, os, random, re, sqlite3, time
 from zoneinfo import ZoneInfo
 
-DB = os.environ.get('HUYOU_USAGE_DB', (_data_home() + '/school/shared/content_usage.sqlite3'))
+DB = os.environ.get('HUYOU_USAGE_DB') or os.path.join(os.environ.get('HUYOU_WORK',_data_home()+'/school'), 'content_usage.sqlite3')
 WINDOW = 3 * 86400      # 3 天：今天发的，明后天别校不发，第四天起才能再用
 SHARDS = 30             # 分片数，让各校优先用自己那一片
 LIMIT = 150             # 每次交给选材的候选数（2026-12-01：60 太小，一万多条素材每次只看 60 条，凑不满当天的额度）
