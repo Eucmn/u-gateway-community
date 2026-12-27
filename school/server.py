@@ -268,10 +268,9 @@ class Handler(BaseHTTPRequestHandler):
             errlog.note('后台首页读模型配置失败')
             _mcfg={}
         state={'password':not forced,'qr':bridge.SESSION.authorized,'circle':bool(CIRCLE),'model':model_client.key_ready(WORK/'model-key.dpapi',_mcfg),'must_change':forced}
-        state['ready']=bridge.configured()
         if forced or self.path=='/setup':
-            
             import setup_multi
+            state['missing']=bridge.missing_client_fields()
             return self.send(setup_multi.page(issue_key('school_admin',school,SCHOOL_PORT,sid),meta['name'],state),html=True)
         key=issue_key('school_admin',school,SCHOOL_PORT,sid)
         page=release_file(school,meta.get('legacy')).read_text(encoding='utf8').replace('id="tenant">__SCHOOL_NAME__', 'id="tenant">'+html.escape(str(meta.get('name') or ''))).replace('__API_TOKEN__',key).replace('__COMMUNITY_TRACKING_ID__',row[0] if row else '').replace('__SYSTEM_ROLE__','school_admin').replace('__SCHOOL_BETA__','1' if meta.get('beta') else '0').replace('__BUILD_FP__','local').replace('__SCHOOL_NAME__',json.dumps(str(meta.get('name') or ''),ensure_ascii=False)[1:-1].replace('<',chr(92)+'u003c'))
@@ -502,8 +501,10 @@ class Handler(BaseHTTPRequestHandler):
                         return self.send({'authorized':False})
                     if action=='create':
                         if not bridge.configured():
-                            return self.send({'error':'该实例尚未接通狐友，暂时无法生成二维码。圈主无需申请或填写额外信息。'},503)
-                        if PENDING_AUTH and PENDING_AUTH.current(sid):
+                            return self.send({'error':'该实例尚未接通狐友，请在绑定页查看缺少的应用配置。'},503)
+                        if PENDING_AUTH and PENDING_AUTH.active():
+                            if PENDING_AUTH.sid != sid:
+                                return self.send({'error':'另一登录会话正在扫码，请在原页面继续或等二维码过期。'},409)
                             return self.send(PENDING_AUTH.result())
                         PENDING_AUTH=None
                         pending=bridge.Session(WORK/'huyou-session.dpapi')
@@ -540,6 +541,8 @@ class Handler(BaseHTTPRequestHandler):
                                 qr_binding.forget(pending)
                                 import publication_queue
                                 publication_queue.authorized_online(pending,SCHOOL_ID)
+                            else:
+                                return self.send({'state':'authorized',**qr_binding.selection(managed)})
                         return self.send(result)
                     return self.send({'state':'authorized' if bridge.SESSION.authorized else 'auth_required'})
                 if self.path=='/api/school-state':
@@ -552,8 +555,11 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception:pass
                     return self.send({'name':_nm,'bound':bool(CIRCLE),'circle':CIRCLE or '',
                                       'empty':not CIRCLE,'local':True,'expires':None})
-                if self.path=='/api/circles':
+                if self.path in ('/api/circles','/api/bind-circle'):
                     if CIRCLE:return self.send({'error':'当前实例已经绑定圈子。'},409)
+                    if not bridge.configured():
+                        return self.send({'error':'该实例尚未接通狐友，请在绑定页查看缺少的应用配置。'},503)
+                if self.path=='/api/circles':
                     try:
                         permitted=qr_binding.cached(bridge.SESSION,sid)
                         if permitted is None:
@@ -562,9 +568,8 @@ class Handler(BaseHTTPRequestHandler):
                             permitted=qr_binding.choices(bridge.SESSION,sid)
                     except ValueError as exc:
                         return self.send({'error':str(exc)},400)
-                    return self.send({'items':[{'id':k,'name':v} for k,v in permitted.items()]})
+                    return self.send(qr_binding.selection(permitted))
                 if self.path=='/api/bind-circle':
-                    if CIRCLE:return self.send({'error':'当前实例已经绑定圈子。'},409)
                     chosen=str(body.get('circle_id',''))
                     permitted=qr_binding.cached(bridge.SESSION,sid)
                     if permitted is None:

@@ -14,12 +14,15 @@ class Scan:
     image: str
     last_check: float = float('-inf')
 
+    def active(self):
+        return 0 <= time.monotonic() - self.session.created < QR_SECONDS
+
     def current(self, sid):
-        return self.sid == sid and 0 <= time.monotonic() - self.session.created < QR_SECONDS
+        return self.sid == sid and self.active()
 
     def result(self):
         return {'state':'waiting','image':self.image,
-                'remaining':max(0,int(QR_SECONDS - (time.monotonic() - self.session.created)))}
+                'remaining':max(1,int(QR_SECONDS - (time.monotonic() - self.session.created)))}
 
     def check(self):
         now = time.monotonic()
@@ -31,6 +34,11 @@ class Scan:
 
 def forget(session):
     session._binding_choices = None
+
+
+def selection(entries):
+    """Only expose the verified circle IDs and names to the setup page."""
+    return {'items':[{'id':k,'name':v} for k,v in entries.items()]}
 
 
 def cached(session, sid):

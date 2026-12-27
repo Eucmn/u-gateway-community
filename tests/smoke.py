@@ -76,7 +76,8 @@ def main():
                     credentials=dict(username='local_admin',password=secrets.token_urlsafe(24))
                     request(run.SETUP_PATH,{},403,'https://other.invalid')
                     request(run.SETUP_PATH,credentials,401)
-                    request(run.SETUP_PATH,dict(**credentials,code=initial.read_text().strip()))
+                    first_reply=json.loads(request(run.SETUP_PATH,dict(**credentials,code=initial.read_text().strip())))
+                    assert first_reply['go']=='/setup'
                     assert not initial.exists()
                     request(run.SETUP_PATH,credentials,409)
                     assert '服务有效期' in request('/')
@@ -92,7 +93,7 @@ def main():
                     request(run.LOGOUT_PATH,{})
                     request(run.LOGIN_PATH,credentials,401)
                     credentials['password']=new
-                    request(run.LOGIN_PATH,credentials)
+                    assert json.loads(request(run.LOGIN_PATH,credentials))['go']=='/'
                     print('PASS local setup, authentication, password change, session, missing credentials, no expiry')
                     # Test the real bound dashboard with a local fixture only. No session is imported.
                     with registry.connect() as db:

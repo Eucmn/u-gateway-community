@@ -64,7 +64,7 @@ form.addEventListener('submit',async event=>{
     });
     const value = await response.json();
     if(!response.ok || !value.ok){el('msg').textContent = value.error || '登录失败，请重试。';return;}
-    location.replace('/');
+    location.replace(value.go === '/setup' ? '/setup' : '/');
   }catch{el('msg').textContent = '无法连接本地服务，请稍后重试。';}
   finally{el('submit').disabled=false;}
 });

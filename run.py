@@ -289,6 +289,11 @@ def make_handler(app, args, code_path):
                     sid, selected = school_auth.school_of(con,self.headers.get('Cookie'))
                     if sid and selected == school:
                         con.execute('DELETE FROM school_sessions WHERE sid=?',(sid,))
+                # A logged-out browser cannot complete its scan. Leave other browsers alone.
+                if sid and selected == school:
+                    with app.LOCK:
+                        if app.PENDING_AUTH and app.PENDING_AUTH.sid == sid:
+                            app.PENDING_AUTH = None
                 return self.auth_reply('',0)
             if auth.blocked(ip):
                 return self.send({'error':'尝试过多，5 分钟后请重试。'},429)
@@ -324,7 +329,8 @@ def make_handler(app, args, code_path):
             cookie = f'{school_auth.COOKIE}={sid}; Path=/; Max-Age={ttl}; HttpOnly; SameSite=Strict'
             if args.public_origin:
                 cookie += '; Secure'
-            raw = b'{"ok":true,"go":"/"}'
+            show_setup = self.path == SETUP_PATH and sid and not app.CIRCLE
+            raw = json.dumps({'ok': True, 'go': '/setup' if show_setup else '/'}).encode('utf-8')
             self.send_response(200)
             self.send_header('Set-Cookie',cookie)
             self.send_header('Cache-Control','no-store')

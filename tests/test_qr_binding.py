@@ -32,6 +32,7 @@ def main():
             try:
                 credentials={'username':'qr_user','password':secrets.token_urlsafe(24)}
                 a, b = Client(args), Client(args)
+                assert 'HUYOU_' not in a.request('/setup')
                 a.login(credentials,code_path)
                 b.login(credentials,code_path)
                 auth='/api/auth'
@@ -40,12 +41,27 @@ def main():
                 bind='/api/bind-circle'
                 listing='/api/circles'
                 assert '尚未接通狐友' in a.request(auth,create,status=503)['error']
-                assert 'id="qr"' not in a.request('/setup')
-                print('PASS fresh unconfigured installation reports unavailable, no upstream access')
+                guide=a.request('/setup')
+                assert 'id="qr"' not in guide and 'data-client-guide' in guide and '还缺 3 项' in guide
+                assert all(key in guide for key in bridge.CLIENT_FIELDS)
+                assert 'docker compose up -d --force-recreate school' in guide and 'run.py' in guide
+                print('PASS first setup names all missing fields only after local authentication')
+
+                sample={k:secrets.token_hex(12) for k in bridge.CLIENT_FIELDS}
+                for key in bridge.CLIENT_FIELDS:
+                    with patch.dict(os.environ,{**sample,key:'  '}):
+                        assert bridge.missing_client_fields()==(key,) and not bridge.configured()
+                        guide=a.request('/setup')
+                        assert '还缺 1 项' in guide and 'id="qr"' not in guide
+                        assert [k for k in bridge.CLIENT_FIELDS if k in guide]==[key]
+                        assert not any(v in guide for v in sample.values())
+                        assert '该实例尚未接通狐友' in a.request(auth,create,status=503)['error']
+                print('PASS partial configuration, only missing names and no values, no QR requests')
 
                 calls=Counter()
-                example={'circleId':'42','circleName':'示例校园'}
-                memberships=[example]
+                example={'circleId':'42','circleName':'示例校园','extra':'not-for-browser'}
+                memberships=[example,{'circleId':'58','circleName':'第二校园'}]
+                expected=[{'id':'42','name':'示例校园'},{'id':'58','name':'第二校园'}]
                 def offline_core(self,path,params=None,**kwargs):
                     if 'qrcode' in path:
                         calls['qr']+=1
@@ -76,14 +92,22 @@ def main():
                     assert 'id="qr"' in page and 'HUYOU_' not in page and 'setInterval' not in page
                     first=a.request(auth,create)
                     assert first['image'] == a.request(auth,create)['image'] and calls['qr']==1
+                    assert '另一登录会话' in b.request(auth,create,status=409)['error']
                     assert b.request(auth,poll)['state']=='expired'
+                    assert calls==Counter(qr=1,init=2)
                     assert a.request(auth,poll)['state']=='waiting'
                     assert a.request(auth,poll)['state']=='waiting' and calls['check']==1
                     server.PENDING_AUTH.last_check-=6
-                    assert a.request(auth,poll)['state']=='authorized'
+                    assert a.request(auth,poll)=={'state':'authorized','items':expected}
+                    with patch.dict(os.environ,{'HUYOU_CLIENT_SECRET':''}):
+                        guide=a.request('/setup')
+                        assert '还缺 1 项' in guide and 'id="circles"' not in guide
+                        a.request(listing,{'refresh':True},status=503)
+                        a.request(bind,{'circle_id':'42'},status=503)
+                        assert not server.CIRCLE and bridge.SESSION.authorized
                     assert a.request(auth,poll)['state']=='expired'
                     print('PASS local session isolation, double-click reuse, bounded manual checks')
-                    assert a.request(listing,{})['items']==[{'id':'42','name':'示例校园'}]
+                    assert a.request(listing,{})['items']==expected
                     assert a.request(listing,{'refresh':True})['items'][0]['id']=='42'
                     assert b.request(listing,{})['refresh_required']
                     b.request(bind,{'circle_id':'42'},status=409)
@@ -93,6 +117,11 @@ def main():
                     a.request(bind,{'circle_id':'42'},status=409)
                     assert registry.info(school)['circle']=='42'
                     assert registry.info(school)['name']=='示例校园'
+                    with patch.dict(os.environ,{'HUYOU_APP_ID':''}):
+                        guide=a.request('/setup')
+                        assert '已绑定的圈子会保留' in guide and 'id="switch"' not in guide
+                        assert 'id="qr"' not in guide and 'id="refresh"' not in guide
+                        assert bridge.SESSION.authorized and registry.info(school)['circle']=='42'
                     assert calls==Counter(qr=1,init=2,check=2,profile=1,list=1),calls
                     print('PASS selected school persisted, only one simulated circle read, no implicit resubmission')
                     prior=bridge.SESSION
@@ -105,6 +134,22 @@ def main():
                     assert a.request(auth,poll)['state']=='expired'
                     assert not bridge.SESSION.authorized
                     print('PASS wrong account rejected, previous account preserved, logout cancels pending QR')
+                    memberships.append(example)
+                    a.request(auth,create)
+                    server.PENDING_AUTH.session.created-=181
+                    assert a.request(auth,poll)['state']=='expired'
+                    assert b.request(auth,create)['state']=='waiting'
+                    assert a.request(auth,poll)['state']=='expired'
+                    rebound=b.request(auth,poll)
+                    assert rebound['state']=='authorized' and 'items' not in rebound
+                    assert registry.info(school)['circle']=='42'
+                    print('PASS expired QR releases slot, reauthorization does not expose selection or change circle')
+                    a.request(auth,create)
+                    b.request(run.LOGOUT_PATH,{})
+                    assert server.PENDING_AUTH is not None
+                    a.request(run.LOGOUT_PATH,{})
+                    assert server.PENDING_AUTH is None and bridge.SESSION.authorized
+                    print('PASS local logout clears only its own pending QR and retains the verified account')
                 assert not BLOCKED, BLOCKED
             finally:
                 httpd.shutdown()

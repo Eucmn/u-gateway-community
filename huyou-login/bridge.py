@@ -34,9 +34,16 @@ def _vault_path():
 VAULT = _vault_path()
 
 
+CLIENT_FIELDS = ('HUYOU_APP_ID', 'HUYOU_CLIENT_ID', 'HUYOU_CLIENT_SECRET')
+
+
+def missing_client_fields():
+    """Local presence check only. Never expose environment values."""
+    return tuple(k for k in CLIENT_FIELDS if not os.environ.get(k, '').strip())
+
+
 def configured():
-    return all(os.environ.get(k, '').strip() for k in
-               ('HUYOU_APP_ID', 'HUYOU_CLIENT_ID', 'HUYOU_CLIENT_SECRET'))
+    return not missing_client_fields()
 
 
 class Session:
