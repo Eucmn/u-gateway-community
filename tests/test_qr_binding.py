@@ -1,14 +1,32 @@
 """Offline QR and initial binding scenarios. No live client credentials or external traffic."""
 from collections import Counter
+import html
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import sys
 import tempfile
 import threading
 from unittest.mock import patch
 from test_qq_callback import Client, run, offline, BLOCKED
+
+
+def check_guide(page, fields):
+    # Capture exactly what is copied, including the manual clipboard fallback.
+    prompt=html.unescape(re.search(r'<textarea id="manual-copy"[^>]*>(.*?)</textarea>',page,re.S)[1])
+    assert 'writeText(area.defaultValue)' in page and 'area.value=area.defaultValue' in page
+    assert '意见反馈' in page and '没有查到公开的自助领取入口' in page
+    assert '本实例原有的私有配置' in prompt and '不要调用狐友接口' in prompt
+    assert 'run.py' in prompt and 'compose.yaml' in prompt and '密钥管理器' in prompt
+    assert '私下填写' in prompt and '不要覆盖已有值' in prompt
+    assert re.findall(r'^- (HUYOU_\w+) ←',prompt,re.M)==list(fields)
+    assert re.findall(r'\$env:(HUYOU_\w+) = Read-Host -MaskInput',page)==list(fields)
+    assert re.findall(r'&& export (HUYOU_\w+)',html.unescape(page))==list(fields)
+    blanks=re.findall(r'<pre class="command"><code>(.*?)</code></pre>',page,re.S)
+    assert blanks[-1].splitlines()==[k+'=' for k in fields]
+    assert json.loads(re.search(r'const KEY=([^;]+);',page)[1]) not in prompt
 
 
 def main():
@@ -45,6 +63,7 @@ def main():
                 assert 'id="qr"' not in guide and 'data-client-guide' in guide and '还缺 3 项' in guide
                 assert all(key in guide for key in bridge.CLIENT_FIELDS)
                 assert 'docker compose up -d --force-recreate school' in guide and 'run.py' in guide
+                check_guide(guide,bridge.CLIENT_FIELDS)
                 print('PASS first setup names all missing fields only after local authentication')
 
                 sample={k:secrets.token_hex(12) for k in bridge.CLIENT_FIELDS}
@@ -54,9 +73,14 @@ def main():
                         guide=a.request('/setup')
                         assert '还缺 1 项' in guide and 'id="qr"' not in guide
                         assert [k for k in bridge.CLIENT_FIELDS if k in guide]==[key]
+                        check_guide(guide,[key])
                         assert not any(v in guide for v in sample.values())
                         assert '该实例尚未接通狐友' in a.request(auth,create,status=503)['error']
-                print('PASS partial configuration, only missing names and no values, no QR requests')
+                    with patch.dict(os.environ,{key:sample[key]}):
+                        guide=a.request('/setup')
+                        assert key not in guide and sample[key] not in guide
+                        check_guide(guide,[k for k in bridge.CLIENT_FIELDS if k!=key])
+                print('PASS all missing-field combinations, copy instructions, PowerShell/Bash/Compose examples, no secrets')
 
                 calls=Counter()
                 example={'circleId':'42','circleName':'示例校园','extra':'not-for-browser'}
